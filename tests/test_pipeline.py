@@ -268,3 +268,25 @@ def test_cli_help(capsys):
     with pytest.raises(SystemExit):
         cli.main(["--help"])
     assert "fuel-moisture" in capsys.readouterr().out
+
+
+def test_hrrr_v1_dewpoint_gives_rh(cfg, fake_herbie):
+    """HRRR v1 files (before 2016-08-23) carry 2 m dew point, not RH: RH is derived and matches."""
+    import xarray as xr
+
+    from firespread.weather import HrrrCache, rh_from_dewpoint
+
+    assert rh_from_dewpoint(303.15, 303.15) == pytest.approx(100.0)
+    assert rh_from_dewpoint(303.15, 283.15) == pytest.approx(28.5, abs=0.5)  # 30 C, Td 10 C
+    box = (-119.5, 34.0, -118.8, 34.6)
+    t = pd.Timestamp("2015-06-10 12:00")
+    ref = xr.open_dataset(HrrrCache(cfg, 9001, box).get("f00", t)[0]).load()
+    fakes.FakeHerbie.hrrr_v1 = True
+    try:
+        f, status = HrrrCache(cfg, 9002, box).get("f00", t)
+    finally:
+        fakes.FakeHerbie.hrrr_v1 = False
+    assert status == "downloaded", status
+    v1 = xr.open_dataset(f).load()
+    assert "d2m" not in v1 and np.allclose(v1["rh2"], ref["rh2"], atol=0.05)
+    assert "dew point" in v1.attrs["rh_source"]

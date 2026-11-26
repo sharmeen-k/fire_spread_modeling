@@ -30,11 +30,12 @@ from .config import Config
 
 log = logging.getLogger(__name__)
 
-SEARCH_F00 = r":(?:UGRD|VGRD):10 m above|:(?:TMP|RH):2 m above|:GUST:surface"
+# HRRR v1 (before 2016-08-23) has no 2 m RH, only 2 m dew point: RH is then derived from T and Td
+SEARCH_F00 = r":(?:UGRD|VGRD):10 m above|:(?:TMP|RH|DPT):2 m above|:GUST:surface"
 SEARCH_F01 = r":(?:DSWRF|APCP):surface:"
 SEARCH_LAND = r":LAND:surface:"
-F00_SHORT = {"10u": "u10", "10v": "v10", "2t": "t2m", "2r": "rh2", "gust": "gust"}
-F00_NAME = {"u10": "u10", "v10": "v10", "t2m": "t2m", "r2": "rh2", "gust": "gust"}
+F00_SHORT = {"10u": "u10", "10v": "v10", "2t": "t2m", "2r": "rh2", "2d": "d2m", "gust": "gust"}
+F00_NAME = {"u10": "u10", "v10": "v10", "t2m": "t2m", "r2": "rh2", "d2m": "d2m", "gust": "gust"}
 F00_NEEDED = ["u10", "v10", "t2m", "rh2", "gust"]
 DEFAULT_LOV, DEFAULT_LATIN1 = 262.5, 38.5
 
@@ -183,6 +184,11 @@ class HrrrCache:
                             fields["dswrf"] = da.values
                     elif short in ("tp", "apcp") or name in ("tp", "apcp"):
                         fields["apcp"] = da.values
+        if kind == "f00":
+            if "rh2" not in fields and "d2m" in fields and "t2m" in fields:
+                fields["rh2"] = rh_from_dewpoint(fields["t2m"], fields["d2m"])
+                attrs["rh_source"] = "derived from 2 m dew point (HRRR v1)"
+            fields.pop("d2m", None)
         need = F00_NEEDED if kind == "f00" else ["dswrf", "apcp"]
         lacking = [k for k in need if k not in fields]
         if lacking:
@@ -294,6 +300,13 @@ def download(cfg: Config, fire_id: int, box, cache: HrrrCache, hours, retry_miss
 
 
 # ------------------------------------------------------------------ assemble
+def rh_from_dewpoint(t_k, td_k) -> np.ndarray:
+    """2 m relative humidity (%) from temperature and dew point (K), over water (Bolton 1980)."""
+    es = lambda c: 6.112 * np.exp(17.67 * c / (c + 243.5))  # noqa: E731
+    t, td = np.asarray(t_k, float) - 273.15, np.asarray(td_k, float) - 273.15
+    return np.clip(100.0 * es(np.minimum(td, t)) / es(t), 0.0, 100.0)
+
+
 def _stack(files: dict, hours: pd.DatetimeIndex, names: list[str]):
     """Load cached hours -> dict name -> (nt, ny, nx) array with NaN where missing."""
     first = next(iter(files.values()))

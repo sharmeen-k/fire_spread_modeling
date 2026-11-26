@@ -52,6 +52,7 @@ def hrrr_full_grid():
 
 class FakeHerbie:
     calls: ClassVar[list] = []
+    hrrr_v1: ClassVar[bool] = False  # mimic HRRR v1 files: 2 m dew point instead of 2 m RH
 
     def __init__(self, date, model="hrrr", product="sfc", fxx=0, priority=None, save_dir=None, verbose=False):
         self.init = pd.Timestamp(date)
@@ -92,7 +93,13 @@ class FakeHerbie:
                 return xr.DataArray(v.astype("float32"), dims=("y", "x"), attrs=attrs)
 
             a = xr.Dataset({"u10": mk(ug, "10u"), "v10": mk(vg, "10v")}, coords=c)
-            b = xr.Dataset({"t2m": mk(t, "2t"), "r2": mk(rh, "2r")}, coords=c)
+            if FakeHerbie.hrrr_v1:
+                es = lambda tk: 6.112 * np.exp(17.67 * (tk - 273.15) / (tk - 273.15 + 243.5))  # noqa: E731
+                e = rh / 100 * es(t)
+                td = 273.15 + 243.5 * np.log(e / 6.112) / (17.67 - np.log(e / 6.112))
+                b = xr.Dataset({"t2m": mk(t, "2t"), "d2m": mk(td, "2d")}, coords=c)
+            else:
+                b = xr.Dataset({"t2m": mk(t, "2t"), "r2": mk(rh, "2r")}, coords=c)
             g = xr.Dataset({"gust": mk(np.full(lat.shape, spd * 1.5), "gust")}, coords=c)
             return [a, b, g]
         if "DSWRF" in search:
