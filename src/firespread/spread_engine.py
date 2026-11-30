@@ -234,7 +234,8 @@ def calibrate(cfg: Config) -> float:
         if (sm / "zarr.json").exists():
             n = xr.open_zarr(sm, zarr_format=3, consolidated=False).sizes["sample"]
             cand += [(fid, k) for k in range(n)]
-    pick = [cand[i] for i in sorted(rng.choice(len(cand), min(pc.calib_steps, len(cand)), replace=False))]
+    n_pick = len(cand) if pc.calib_steps <= 0 else min(pc.calib_steps, len(cand))
+    pick = [cand[i] for i in sorted(rng.choice(len(cand), n_pick, replace=False))]
     log_.info(
         "Calibrating on %d of %d training steps from %d fires; factors %s",
         len(pick),

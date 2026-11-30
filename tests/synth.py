@@ -69,7 +69,7 @@ def build(root: Path) -> Path:
     """Create config + raw inputs under root; returns the config path."""
     raw = root / "data" / "raw"
     raw.mkdir(parents=True)
-    cfg = yaml.safe_load((REPO / "config" / "pipeline.yaml").read_text())
+    cfg = yaml.safe_load((REPO / "config" / "pipeline.yaml").read_text(encoding="utf-8-sig"))
     cfg["fires"] = [4299]
     cfg["hrrr"]["workers"] = 1  # fakes live in this process; the parallel path has its own test
     (root / "config").mkdir()

@@ -89,3 +89,9 @@ def test_threshold_calibration_picks_the_best_cut():
     assert ml.summarize(ml.metrics_at(preds, 0.5))["iou_new_pooled"] == 0
     thr = ml.calibrate_threshold(preds)
     assert 0.1 < thr <= 0.3 and ml.summarize(ml.metrics_at(preds, thr))["iou_new_pooled"] == pytest.approx(1)
+
+
+def test_autocast_dtype_cpu_is_float32():
+    from firespread.ml import autocast_dtype
+
+    assert autocast_dtype("cpu") is None

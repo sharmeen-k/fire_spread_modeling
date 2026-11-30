@@ -81,7 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
     fire_parser("lfmc-check", "compare live fuel moisture with Globe-LFMC field samples (chamise)")
     fire_parser("build-samples", "ML training samples (360 m grid, one per perimeter step)")
     fire_parser("physics", "physics-only spread forecast per step (writes phys_prob into the samples)")
-    sub.add_parser("calibrate-physics", help="fit the ROS adjustment factor on training fires")
+    p = sub.add_parser("calibrate-physics", help="fit the ROS adjustment factor on training fires")
+    p.add_argument(
+        "--steps", type=int, help="training steps to sample (0 = all); default physics.calib_steps"
+    )
     fire_parser("surface-spread", "Rothermel spread per perimeter step + check against observed advance")
     p = fire_parser(
         "run-fire", "stack -> weather -> stations -> fuel-moisture -> live-fuel-moisture -> surface-spread"
@@ -117,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "calibrate-physics":
             from . import spread_engine
 
+            if args.steps is not None:
+                cfg.physics.calib_steps = args.steps
             spread_engine.calibrate(cfg)
         elif args.cmd == "validate":
             from . import validate

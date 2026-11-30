@@ -126,7 +126,7 @@ class PhysicsCfg(_Model):
     engine_block: int | None = None  # 30 m cells per engine cell; default samples.block / 2 (180 m)
     hours_every: int = Field(default=1, ge=1)  # Rothermel update interval (h)
     ros_factor: float | Literal["auto"] = "auto"  # ROS adjustment; "auto" = calibrate-physics result
-    calib_steps: int = Field(default=150, ge=1)  # training steps sampled for calibration
+    calib_steps: int = Field(default=150, ge=0)  # training steps sampled for calibration (0 = all)
     calib_seed: int = 0
     calib_factors: list[float] = Field(
         default_factory=lambda: [0.03, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1.0]
@@ -213,7 +213,7 @@ def find_config(start: Path | None = None) -> Path:
 
 def load(path: str | Path | None = None) -> Config:
     p = Path(path).resolve() if path else find_config()
-    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    data = yaml.safe_load(p.read_text(encoding="utf-8-sig"))  # tolerate a BOM (PowerShell)
     cfg = Config.model_validate(data)
     cfg.root = p.parent.parent  # config/pipeline.yaml -> repo root
     return cfg

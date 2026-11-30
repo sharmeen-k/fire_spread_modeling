@@ -423,6 +423,16 @@ def persistence(fires, split) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def autocast_dtype(device) -> torch.dtype | None:
+    """Mixed-precision type for training: bfloat16 on GPUs with native support (Ampere and newer:
+    A100, L4, RTX 30/40), float16 with loss scaling on older GPUs (T4, V100), none on CPU."""
+    if str(device) != "cuda":
+        return None
+    if torch.cuda.get_device_capability()[0] >= 8:
+        return torch.bfloat16
+    return torch.float16
+
+
 def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=print) -> dict:
     torch.manual_seed(cfg.seed)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -445,7 +455,11 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     steps = cfg.epochs * math.ceil(len(ds) / cfg.batch)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, cfg.lr, total_steps=steps, pct_start=0.1)
-    use_amp = device == "cuda"
+    amp_dtype = autocast_dtype(device)
+    use_amp = amp_dtype is not None
+    # float16 needs loss scaling against gradient underflow; bfloat16 does not.
+    scaler = torch.amp.GradScaler("cuda", enabled=amp_dtype == torch.float16)
+    log(f"device {device}, mixed precision: {amp_dtype or 'off (float32)'}")
     hist, best, best_state = [], -1.0, None
     rng = np.random.default_rng(cfg.seed)
     for ep in range(cfg.epochs):
@@ -455,13 +469,15 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
         for _ in range(nb):
             items = [ds[int(rng.integers(len(ds)))] for _ in range(cfg.batch)]
             xb, yb, mb = (torch.from_numpy(np.stack(a)).to(device) for a in zip(*items))
-            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
+            with torch.autocast("cuda", dtype=amp_dtype or torch.float32, enabled=use_amp):
                 p, bt = model(xb)
             loss = loss_fn(p.float(), bt.float(), yb, mb, cfg.dice_w, cfg.pos_weight)
             opt.zero_grad(set_to_none=True)
-            loss.backward()
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             sched.step()
             tot += loss.item()
         val = summarize(evaluate(model, fires, xs, device, "val"))
