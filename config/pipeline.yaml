@@ -1,4 +1,4 @@
-# Pipeline configuration. Every step reads this file (override with
+﻿# Pipeline configuration. Every step reads this file (override with
 # FIRESPREAD_CONFIG=<path> or --config). Paths are relative to the repo root.
 
 project:
@@ -44,7 +44,7 @@ hrrr:
   margin_deg: 0.1            # crop box margin around the fire grid
   priority: [aws, google, azure, pando]   # archives tried in order
   max_missing_share: 0.2      # stop (instead of gap-filling) if more hours than this are missing
-  workers: 6                 # parallel HRRR downloads (separate processes)
+  workers: 3                 # parallel HRRR downloads (separate processes)
 
 stations:
   match_tolerance_min: 30
