@@ -1,4 +1,4 @@
-﻿# Pipeline configuration. Every step reads this file (override with
+# Pipeline configuration. Every step reads this file (override with
 # FIRESPREAD_CONFIG=<path> or --config). Paths are relative to the repo root.
 
 project:
