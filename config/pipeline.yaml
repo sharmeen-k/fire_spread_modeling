@@ -87,6 +87,14 @@ samples:                     # ML training samples, one per 12-h perimeter step
   rothermel_hours: 3          # Rothermel every 3rd hour of a step ...
   rothermel_stride: 3         # ... on every 3rd 30 m cell (90 m)
 
+physics:                     # physics-only spread (minimum travel time on Rothermel ellipses)
+  engine_block: null          # null = samples.block / 2 -> 180 m engine cells
+  hours_every: 1              # Rothermel updated every hour
+  ros_factor: auto            # ROS adjustment factor; auto = result of `firespread calibrate-physics`
+  calib_steps: 150            # training steps sampled for the calibration
+  calib_seed: 0
+  calib_factors: [0.03, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1.0]
+
 publish:
   auth: pro                  # "pro" = ArcGIS Pro's signed-in session (works with UCR SSO)
   portal_url: null           # used with auth: oauth

@@ -16,6 +16,7 @@ def _fire_steps(cfg, fire_ids, steps, args):
         lfmc_check,
         live_fuel_moisture,
         samples,
+        spread_engine,
         stack,
         stations,
         surface_spread,
@@ -40,6 +41,8 @@ def _fire_steps(cfg, fire_ids, steps, args):
                 surface_spread.run(cfg, fid)
             elif step == "build-samples":
                 samples.run(cfg, fid)
+            elif step == "physics":
+                spread_engine.run(cfg, fid)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -77,6 +80,8 @@ def build_parser() -> argparse.ArgumentParser:
     fire_parser("live-fuel-moisture", "daily live herbaceous/woody fuel moisture (NFDRS4 GSI, gridMET)")
     fire_parser("lfmc-check", "compare live fuel moisture with Globe-LFMC field samples (chamise)")
     fire_parser("build-samples", "ML training samples (360 m grid, one per perimeter step)")
+    fire_parser("physics", "physics-only spread forecast per step (writes phys_prob into the samples)")
+    sub.add_parser("calibrate-physics", help="fit the ROS adjustment factor on training fires")
     fire_parser("surface-spread", "Rothermel spread per perimeter step + check against observed advance")
     p = fire_parser(
         "run-fire", "stack -> weather -> stations -> fuel-moisture -> live-fuel-moisture -> surface-spread"
@@ -109,6 +114,10 @@ def main(argv: list[str] | None = None) -> int:
             from .split import make_split
 
             make_split(cfg)
+        elif args.cmd == "calibrate-physics":
+            from . import spread_engine
+
+            spread_engine.calibrate(cfg)
         elif args.cmd == "validate":
             from . import validate
 

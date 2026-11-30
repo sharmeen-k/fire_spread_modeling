@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -67,6 +68,47 @@ def block_mean(a: np.ndarray, b: int) -> np.ndarray:
         return np.where(n > 0, s / np.maximum(n, 1), np.nan).astype("float32")
 
 
+@dataclass(frozen=True)
+class Geometry:
+    """The sample window: whole ML blocks around the fire (may run past the fire grid)."""
+
+    r0: int
+    c0: int
+    nby: int
+    nbx: int
+    H: int
+    W: int
+    full: tuple
+    inside: tuple
+    hh: int
+    ww: int
+    transform: object
+
+
+def sample_geometry(cfg: Config, fire_id: int, grid: io.Grid) -> Geometry:
+    b = cfg.samples.block
+    union, _ = io.read_raster(cfg.fire_dir(fire_id) / "perimeters" / "perim_union.tif", physical=False)
+    win = window(union > 0, int(cfg.samples.buffer_m / grid.res))
+    r0, c0 = win[0].start, win[1].start
+    nby, nbx = -(-(win[0].stop - r0) // b), -(-(win[1].stop - c0) // b)
+    H, W = nby * b, nbx * b
+    full = (slice(r0, r0 + H), slice(c0, c0 + W))
+    inside = (slice(r0, min(r0 + H, grid.height)), slice(c0, min(c0 + W, grid.width)))
+    return Geometry(
+        r0,
+        c0,
+        nby,
+        nbx,
+        H,
+        W,
+        full,
+        inside,
+        inside[0].stop - r0,
+        inside[1].stop - c0,
+        window_transform(grid, full),
+    )
+
+
 def run(cfg: Config, fire_id: int) -> None:
     log_ = logs.setup(cfg.outputs_dir / "logs", "samples", fire_id)
     sc = cfg.samples
@@ -76,16 +118,8 @@ def run(cfg: Config, fire_id: int) -> None:
     recs = load_records(cfg.socal_perimeters, fire_id).to_crs(grid.crs)
     if len(recs) < 2:
         raise RuntimeError(f"fire {fire_id} has {len(recs)} perimeter record(s); need 2+")
-    union, _ = io.read_raster(fdir / "perimeters" / "perim_union.tif", physical=False)
-    win = window(union > 0, int(sc.buffer_m / grid.res))
-    # extend the window to whole blocks (may run past the grid; those cells are NaN)
-    r0, c0 = win[0].start, win[1].start
-    nby, nbx = -(-(win[0].stop - r0) // b), -(-(win[1].stop - c0) // b)
-    H, W = nby * b, nbx * b
-    full = (slice(r0, r0 + H), slice(c0, c0 + W))
-    inside = (slice(r0, min(r0 + H, grid.height)), slice(c0, min(c0 + W, grid.width)))
-    hh, ww = inside[0].stop - r0, inside[1].stop - c0
-    tr = window_transform(grid, full)
+    g = sample_geometry(cfg, fire_id, grid)
+    nby, nbx, H, W, inside, hh, ww, tr = g.nby, g.nbx, g.H, g.W, g.inside, g.hh, g.ww, g.transform
     log_.info(
         "Fire %d: %d records -> %d samples; ML grid %d x %d blocks of %d m",
         fire_id,

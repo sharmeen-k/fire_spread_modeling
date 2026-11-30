@@ -69,6 +69,7 @@ def test_tiny_training_run(tmp_path):
     assert {"val", "test", "val_persistence"} <= set(res) and len(res["history"]) == 2
     assert (tmp_path / "physics_features.pt").exists()
     assert res["val_persistence"]["iou_new_pooled"] == 0
+    assert 0.05 <= res["threshold"] <= 0.95 and "test_cal" in res
 
 
 def test_hybrid_starts_at_the_physics_forecast():
@@ -78,3 +79,13 @@ def test_hybrid_starts_at_the_physics_forecast():
     model = ml.FireModel(chans, "hybrid", base=8)
     rows = ml.evaluate(model, fires, [norm.apply(f) for f in fires], "cpu", "val")
     assert ml.summarize(rows)["iou_new_pooled"] == pytest.approx(1.0)  # physics = truth here
+
+
+def test_threshold_calibration_picks_the_best_cut():
+    f = synthetic_fires(n_fires=1)[0]
+    bt = f.x[:, f.channels.index("burned_t")]
+    p = bt + (1 - bt) * np.where(f.y > bt, 0.3, 0.1)  # new burn gets 0.3, the rest 0.1
+    preds = [(f, p.astype("float32"), bt)]
+    assert ml.summarize(ml.metrics_at(preds, 0.5))["iou_new_pooled"] == 0
+    thr = ml.calibrate_threshold(preds)
+    assert 0.1 < thr <= 0.3 and ml.summarize(ml.metrics_at(preds, thr))["iou_new_pooled"] == pytest.approx(1)

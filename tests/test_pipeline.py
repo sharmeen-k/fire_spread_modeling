@@ -200,6 +200,18 @@ def test_fire_pipeline(catalog, web, fake_herbie, fake_nfdrs4):
     )
     assert np.allclose(fuels, 1, atol=1e-5)
 
+    # physics-only forecast written into the samples (fixed factor: no training fires to calibrate on here)
+    from firespread import spread_engine
+
+    df = spread_engine.run(cfg, fid, factor=0.5)
+    sm2 = xr.open_zarr(S.out_path(cfg, fid), zarr_format=3, consolidated=False).load()
+    pp = sm2["phys_prob"].values[:, v]
+    assert len(df) == nrec - 1 and np.nanmin(pp) >= 0 and np.nanmax(pp) <= 1
+    assert (pp >= sm2["inputs"].sel(channel="burned_t").values[:, v] - 1e-6).all()  # never un-burns
+    assert (pp > bt + 1e-6).any()  # and it does spread
+    assert (cfg.outputs_dir / f"fire_{fid}_physics_steps.csv").exists()
+    assert sm2.attrs["fireID"] == fid and sm2.attrs["phys_ros_factor"] == 0.5  # metadata kept
+
     # validation report: the processed fire has no problems
     from firespread import validate
 

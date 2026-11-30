@@ -122,6 +122,17 @@ class SamplesCfg(_Model):
     rothermel_stride: int = Field(default=3, ge=1)  # ... on every n-th 30 m cell (3 -> 90 m)
 
 
+class PhysicsCfg(_Model):
+    engine_block: int | None = None  # 30 m cells per engine cell; default samples.block / 2 (180 m)
+    hours_every: int = Field(default=1, ge=1)  # Rothermel update interval (h)
+    ros_factor: float | Literal["auto"] = "auto"  # ROS adjustment; "auto" = calibrate-physics result
+    calib_steps: int = Field(default=150, ge=1)  # training steps sampled for calibration
+    calib_seed: int = 0
+    calib_factors: list[float] = Field(
+        default_factory=lambda: [0.03, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1.0]
+    )
+
+
 class PublishCfg(_Model):
     auth: str = "pro"
     portal_url: str | None = None
@@ -143,6 +154,7 @@ class Config(_Model):
     lfmc_validation: LfmcValidationCfg = Field(default_factory=LfmcValidationCfg)
     surface_spread: SurfaceSpreadCfg = Field(default_factory=SurfaceSpreadCfg)
     samples: SamplesCfg = Field(default_factory=SamplesCfg)
+    physics: PhysicsCfg = Field(default_factory=PhysicsCfg)
     publish: PublishCfg = Field(default_factory=PublishCfg)
 
     # set by load(); not part of the YAML

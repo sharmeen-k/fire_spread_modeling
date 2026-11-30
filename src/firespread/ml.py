@@ -280,9 +280,9 @@ if torch is not None:
             p_new = torch.sigmoid(z)
             return (bt + (1 - bt) * p_new).squeeze(1), bt.squeeze(1)
 
-    def loss_fn(p, bt, y, m, dice_w=0.5):
-        """BCE on not-yet-burned blocks + soft Dice on the newly burned area."""
-        w = m * (bt < 0.99)
+    def loss_fn(p, bt, y, m, dice_w=1.0, pos_weight=5.0):
+        """BCE on not-yet-burned blocks (newly burned ones up-weighted) + soft Dice on the newly burned area."""
+        w = m * (bt < 0.99) * (1 + pos_weight * (y - bt).clamp_min(0))
         bce = F.binary_cross_entropy(p.clamp(1e-6, 1 - 1e-6), y.clamp(0, 1), reduction="none")
         bce = (bce * w).sum() / w.sum().clamp_min(1)
         pn, yn = (p - bt).clamp_min(0) * m, (y - bt).clamp_min(0) * m
@@ -292,8 +292,10 @@ if torch is not None:
 
 # --------------------------------------------------------------------- metrics
 def step_metrics(p: np.ndarray, bt: np.ndarray, y: np.ndarray, valid: np.ndarray, thr=0.5) -> dict:
+    """Burned = >= 50 % of a block for observations; predictions burned when p >= thr (decision threshold)."""
     v = valid & np.isfinite(y)
-    pb, yb, bb = (p >= thr) & v, (y >= thr) & v, (bt >= thr) & v
+    bb = (bt >= 0.5) & v
+    pb, yb = ((p >= thr) & v) | bb, (y >= 0.5) & v
     pn, yn = pb & ~bb, yb & ~bb
     iou = lambda a, b: (a & b).sum() / max((a | b).sum(), 1)  # noqa: E731
     return dict(
@@ -342,6 +344,9 @@ class TrainConfig:
     dropout: float = 0.1
     samples_per_epoch: int = 4000
     p_front: float = 0.8
+    pos_weight: float = 5.0  # extra BCE weight on newly burned blocks
+    dice_w: float = 1.0
+    smooth: int = 3  # pick the best epoch on a trailing mean of this many validation scores
     seed: int = 42
     workers: int = 2
 
@@ -363,15 +368,48 @@ def predict_fire(model, fire: Fire, x: np.ndarray, device, batch=4) -> np.ndarra
     return np.concatenate(out)
 
 
-def evaluate(model, fires, xs, device, split) -> pd.DataFrame:
-    rows = []
+THRESHOLDS = np.round(np.arange(0.05, 0.951, 0.05), 2)
+
+
+def predict_split(model, fires, xs, device, split) -> list:
+    out = []
     for f, x in zip(fires, xs):
-        if f.split != split:
-            continue
-        p = predict_fire(model, f, x, device)
-        bt = np.nan_to_num(f.x[:, f.channels.index("burned_t")])
+        if f.split == split:
+            out.append(
+                (f, predict_fire(model, f, x, device), np.nan_to_num(f.x[:, f.channels.index("burned_t")]))
+            )
+    return out
+
+
+def metrics_at(preds, thr=0.5) -> pd.DataFrame:
+    rows = []
+    for f, p, bt in preds:
         for s in range(p.shape[0]):
-            rows.append(dict(fire=f.fire_id, step=s, **step_metrics(p[s], bt[s], f.y[s], f.valid)))
+            rows.append(dict(fire=f.fire_id, step=s, **step_metrics(p[s], bt[s], f.y[s], f.valid, thr)))
+    return pd.DataFrame(rows)
+
+
+def calibrate_threshold(preds) -> float:
+    """Decision threshold that maximises the pooled new-burn IoU (chosen on validation fires only)."""
+    if not preds:
+        return 0.5
+    scores = [np.nan_to_num(summarize(metrics_at(preds, t))["iou_new_pooled"]) for t in THRESHOLDS]
+    return float(THRESHOLDS[int(np.argmax(scores))])
+
+
+def evaluate(model, fires, xs, device, split, thr=0.5) -> pd.DataFrame:
+    return metrics_at(predict_split(model, fires, xs, device, split), thr)
+
+
+def physics_only(fires, split, thr=0.5) -> pd.DataFrame:
+    """Scores of the physics forecast itself (phys_prob), the physics-only baseline."""
+    rows = []
+    for f in fires:
+        if f.split == split and PHYS_PROB in f.channels:
+            bt = np.nan_to_num(f.x[:, f.channels.index("burned_t")])
+            pp = np.nan_to_num(f.x[:, f.channels.index(PHYS_PROB)])
+            for s in range(bt.shape[0]):
+                rows.append(dict(fire=f.fire_id, step=s, **step_metrics(pp[s], bt[s], f.y[s], f.valid, thr)))
     return pd.DataFrame(rows)
 
 
@@ -419,7 +457,7 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
             xb, yb, mb = (torch.from_numpy(np.stack(a)).to(device) for a in zip(*items))
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
                 p, bt = model(xb)
-            loss = loss_fn(p.float(), bt.float(), yb, mb)
+            loss = loss_fn(p.float(), bt.float(), yb, mb, cfg.dice_w, cfg.pos_weight)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -435,7 +473,8 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
                 seconds=time.time() - t0,
             )
         )
-        score = np.nan_to_num(val["iou_new_pooled"]) if val["steps"] else ep  # no val fires: keep the last
+        recent = [np.nan_to_num(h["val_iou_new_pooled"]) for h in hist[-cfg.smooth :]]
+        score = float(np.mean(recent)) if val["steps"] else ep  # no val fires: keep the last epoch
         if score >= best:
             best, best_state = score, {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         log(
@@ -444,12 +483,24 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
         )
     model.load_state_dict(best_state)
     res = {"config": asdict(cfg), "history": hist}
+    preds = {sp: predict_split(model, fires, xs, device, sp) for sp in ("val", "test")}
+    thr = calibrate_threshold(preds["val"])
+    res["threshold"] = thr
     for split in ("val", "test"):
-        rows = evaluate(model, fires, xs, device, split)
-        if len(rows):
-            rows.to_csv(out_dir / f"{cfg.mode}_{split}_steps.csv", index=False)
-            res[split] = summarize(rows)
-            res[split + "_persistence"] = summarize(persistence(fires, split))
+        if not preds[split]:
+            continue
+        rows = metrics_at(preds[split], 0.5)
+        rows.to_csv(out_dir / f"{cfg.mode}_{split}_steps.csv", index=False)
+        res[split] = summarize(rows)
+        cal = metrics_at(preds[split], thr)
+        cal.to_csv(out_dir / f"{cfg.mode}_{split}_steps_cal.csv", index=False)
+        res[split + "_cal"] = summarize(cal)
+        res[split + "_persistence"] = summarize(persistence(fires, split))
+        if PHYS_PROB in fires[0].channels:
+            res[split + "_physics"] = summarize(physics_only(fires, split))
+    log(
+        f"decision threshold (val) {thr:.2f}; test new-burn IoU {res.get('test_cal', {}).get('iou_new_pooled', np.nan):.3f}"
+    )
     torch.save(
         {"state_dict": model.state_dict(), "normalizer": norm.to_json(), "config": asdict(cfg)},
         out_dir / f"{cfg.mode}.pt",
