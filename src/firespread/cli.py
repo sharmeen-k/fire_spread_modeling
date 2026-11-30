@@ -45,6 +45,35 @@ def _fire_steps(cfg, fire_ids, steps, args):
                 spread_engine.run(cfg, fid)
 
 
+def _train(cfg, args) -> None:
+    import json
+
+    from . import logs, ml
+
+    run_dir = cfg.outputs_dir / "training" / args.run
+    run_dir.mkdir(parents=True, exist_ok=True)
+    log_ = logs.setup(cfg.outputs_dir / "logs", f"train_{args.run}")
+    sample_dir = args.samples_dir or cfg.processed_dir / "fires"
+    fires = ml.load_shards(sample_dir, cfg.outputs_dir / "split.csv")
+    counts = {s: sum(f.split == s for f in fires) for s in ("train", "val", "test")}
+    log_.info("Loaded %s fires from %s; phys_prob: %s", counts, sample_dir, ml.PHYS_PROB in fires[0].channels)
+    if args.summary_only:
+        modes = [m for m in args.modes if m != "hybrid" or ml.PHYS_PROB in fires[0].channels]
+        results = {}
+        for m in modes:
+            for s in args.seeds:
+                p = run_dir / f"{m}_s{s}" / f"{m}_results.json"
+                if p.exists():
+                    results[f"{m}_s{s}"] = json.loads(p.read_text())
+    else:
+        results = ml.run_experiments(
+            fires, run_dir, args.modes, args.seeds, log=log_.info, epochs=args.epochs, batch=args.batch
+        )
+    if results:
+        table = ml.summarize_runs(results, fires, run_dir)
+        log_.info("\n%s\nSaved to %s", table.to_string(), run_dir)
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="firespread", description="Hybrid wildfire spread modeling pipeline")
     ap.add_argument("--version", action="version", version=f"firespread {__version__}")
@@ -81,6 +110,20 @@ def build_parser() -> argparse.ArgumentParser:
     fire_parser("lfmc-check", "compare live fuel moisture with Globe-LFMC field samples (chamise)")
     fire_parser("build-samples", "ML training samples (360 m grid, one per perimeter step)")
     fire_parser("physics", "physics-only spread forecast per step (writes phys_prob into the samples)")
+    p = sub.add_parser(
+        "train", help="train ml / physics_features / hybrid x seeds on the local GPU (needs the ml extra)"
+    )
+    p.add_argument("--run", default="run_02", help="results go to outputs/training/<run>/")
+    p.add_argument("--modes", nargs="+", default=["ml", "physics_features", "hybrid"])
+    p.add_argument("--seeds", nargs="+", type=int, default=[42, 7, 2026])
+    p.add_argument("--epochs", type=int, default=60)
+    p.add_argument("--batch", type=int, default=32)
+    p.add_argument(
+        "--samples-dir",
+        type=Path,
+        help="folder of <id>.zarr shards or of <id>/samples/samples.zarr (default: data/processed/fires)",
+    )
+    p.add_argument("--summary-only", action="store_true", help="only rebuild the tables from finished runs")
     p = sub.add_parser("calibrate-physics", help="fit the ROS adjustment factor on training fires")
     p.add_argument(
         "--steps", type=int, help="training steps to sample (0 = all); default physics.calib_steps"
@@ -117,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
             from .split import make_split
 
             make_split(cfg)
+        elif args.cmd == "train":
+            _train(cfg, args)
         elif args.cmd == "calibrate-physics":
             from . import spread_engine
 

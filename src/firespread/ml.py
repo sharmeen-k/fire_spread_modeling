@@ -21,6 +21,7 @@ burned area (the hard part; persistence scores 0), and the predicted/observed ne
 from __future__ import annotations
 
 import json
+import logging
 import math
 import time
 from dataclasses import asdict, dataclass, field
@@ -97,6 +98,15 @@ def load_shards(sample_dir: Path, split_csv: Path, splits=("train", "val", "test
                 ds["t_start"].values,
             )
         )
+    have = [PHYS_PROB in f.channels for f in fires]
+    if any(have) and not all(have):  # half-finished `firespread physics`: use no physics forecast at all
+        missing = [f.fire_id for f, h in zip(fires, have) if not h]
+        logging.getLogger(__name__).warning(
+            "phys_prob missing for %d fires (e.g. %s); ignoring it for all fires", len(missing), missing[:5]
+        )
+        for f in fires:
+            if PHYS_PROB in f.channels:
+                f.x, f.channels = f.x[:, :-1], f.channels[:-1]
     return fires
 
 
@@ -523,3 +533,109 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
     )
     (out_dir / f"{cfg.mode}_results.json").write_text(json.dumps(res, indent=2, default=float))
     return res
+
+
+def run_experiments(
+    fires: list[Fire],
+    run_dir: Path,
+    modes=("ml", "physics_features", "hybrid"),
+    seeds=(42, 7, 2026),
+    log=print,
+    **common,
+) -> dict:
+    """Train every (mode, seed); a finished run (its results JSON exists) is loaded instead of retrained,
+    so an interrupted run can simply be restarted. The hybrid is skipped without phys_prob."""
+    run_dir = Path(run_dir)
+    results = {}
+    for mode in modes:
+        if mode == "hybrid" and PHYS_PROB not in fires[0].channels:
+            log("phys_prob not in the samples yet (run `firespread physics`); skipping the hybrid")
+            continue
+        for seed in seeds:
+            tag, out = f"{mode}_s{seed}", run_dir / f"{mode}_s{seed}"
+            done = out / f"{mode}_results.json"
+            if done.exists():
+                log(f"=== {tag}: already done, loading")
+                results[tag] = json.loads(done.read_text())
+                continue
+            log(f"=== {tag} ===")
+            results[tag] = train(fires, TrainConfig(mode=mode, seed=seed, **common), out, log=log)
+    return results
+
+
+def _pooled_by_fire(d: pd.DataFrame) -> dict:
+    out = {}
+    for fid, g in d.groupby("fire"):
+        gg = g[g.new_obs > 0]
+        out[fid] = dict(iou=g.iou.mean(), iou_new_pooled=gg.tp_new.sum() / max(gg.union_new.sum(), 1))
+    return out
+
+
+def summarize_runs(results: dict, fires: list[Fire], run_dir: Path) -> pd.DataFrame:
+    """Write runs.csv, summary.csv (mean/std over seeds), per_test_fire.csv, training_curves.png and
+    all_results.json into run_dir, as the Colab notebook does. Returns the summary table."""
+    run_dir = Path(run_dir)
+    rows = []
+    for tag, r in results.items():
+        model, seed = tag.rsplit("_s", 1)
+        for split in ("val", "test"):
+            if split not in r:
+                continue
+            rows.append(dict(model=model, seed=int(seed), split=split, **r[split]))
+            if split + "_cal" in r:
+                rows.append(
+                    dict(model=f"{model} (val thr)", seed=int(seed), split=split, **r[split + "_cal"])
+                )
+    for split in ("val", "test"):  # baselines scored on the samples as loaded now
+        rows.append(dict(model="persistence", seed=0, split=split, **summarize(persistence(fires, split))))
+        if PHYS_PROB in fires[0].channels:
+            rows.append(
+                dict(model="physics only", seed=0, split=split, **summarize(physics_only(fires, split)))
+            )
+    runs = pd.DataFrame(rows).drop_duplicates(["model", "seed", "split"])
+    runs.to_csv(run_dir / "runs.csv", index=False)
+    metrics = ["iou", "iou_new", "iou_new_pooled", "area_ratio_median"]
+    table = runs.groupby(["split", "model"])[metrics].agg(["mean", "std"]).round(3)
+    table.to_csv(run_dir / "summary.csv")
+
+    per = []
+    for tag in results:
+        model, seed = tag.rsplit("_s", 1)
+        p = run_dir / tag / f"{model}_test_steps_cal.csv"
+        if p.exists():
+            for fid, v in _pooled_by_fire(pd.read_csv(p)).items():
+                per.append(dict(model=model, seed=seed, fire=fid, **v))
+    if PHYS_PROB in fires[0].channels:
+        for fid, v in _pooled_by_fire(physics_only(fires, "test")).items():
+            per.append(dict(model="physics only", seed="-", fire=fid, **v))
+    if per:
+        pt = pd.DataFrame(per).groupby(["fire", "model"])[["iou", "iou_new_pooled"]].mean().round(3)
+        pt.to_csv(run_dir / "per_test_fire.csv")
+
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+    for tag, r in results.items():
+        h = pd.DataFrame(r["history"])
+        ax[0].plot(h.epoch, h.loss, label=tag)
+        ax[1].plot(h.epoch, h.val_iou_new_pooled, label=tag)
+    ax[0].set_title("training loss")
+    ax[1].set_title("validation new-burn IoU (pooled)")
+    for a in ax:
+        a.legend(fontsize=7)
+        a.set_xlabel("epoch")
+    fig.tight_layout()
+    fig.savefig(run_dir / "training_curves.png", dpi=150)
+    plt.close(fig)
+
+    (run_dir / "all_results.json").write_text(
+        json.dumps(
+            {t: {k: v for k, v in r.items() if k != "history"} for t, r in results.items()},
+            indent=2,
+            default=float,
+        )
+    )
+    return table

@@ -95,3 +95,44 @@ def test_autocast_dtype_cpu_is_float32():
     from firespread.ml import autocast_dtype
 
     assert autocast_dtype("cpu") is None
+
+
+def test_run_experiments_resumes_and_summarizes(tmp_path):
+    fires = synthetic_fires(phys=True)
+    kw = dict(epochs=1, batch=4, tile=16, samples_per_epoch=8, base=8)
+    res = ml.run_experiments(fires, tmp_path, ["ml", "hybrid"], [1], log=lambda *_: None, **kw)
+    assert set(res) == {"ml_s1", "hybrid_s1"}
+    again = ml.run_experiments(fires, tmp_path, ["ml", "hybrid"], [1], log=lambda *_: None, **kw)
+    assert again["ml_s1"]["threshold"] == res["ml_s1"]["threshold"]  # loaded, not retrained
+    table = ml.summarize_runs(res, fires, tmp_path)
+    assert ("test", "physics only") in table.index
+    for f in ("runs.csv", "summary.csv", "per_test_fire.csv", "training_curves.png", "all_results.json"):
+        assert (tmp_path / f).exists()
+    no_phys = synthetic_fires()
+    assert "hybrid_s1" not in ml.run_experiments(
+        no_phys, tmp_path / "b", ["hybrid"], [1], log=lambda *_: None, **kw
+    )
+
+
+def test_load_shards_drops_partial_phys_prob(tmp_path):
+    import pandas as pd
+    import xarray as xr
+
+    S, H, W = 2, 5, 6
+    for i, fid in enumerate((1, 2)):
+        ds = xr.Dataset(
+            {
+                "inputs": (("sample", "channel", "y", "x"), np.zeros((S, len(CHANNELS), H, W), "float32")),
+                "target": (("sample", "y", "x"), np.zeros((S, H, W), "float32")),
+                "valid": (("y", "x"), np.ones((H, W), bool)),
+                "t_start": (("sample",), np.arange(S)),
+            },
+            coords={"channel": list(CHANNELS)},
+            attrs={"fireID": fid},
+        )
+        if i == 0:
+            ds[ml.PHYS_PROB] = (("sample", "y", "x"), np.ones((S, H, W), "float32"))
+        ds.to_zarr(tmp_path / f"{fid}.zarr", zarr_format=3, consolidated=False)
+    pd.DataFrame({"fireID": [1, 2], "split": ["train", "val"]}).to_csv(tmp_path / "split.csv", index=False)
+    fires = ml.load_shards(tmp_path, tmp_path / "split.csv")
+    assert all(ml.PHYS_PROB not in f.channels and f.x.shape[1] == len(CHANNELS) for f in fires)
