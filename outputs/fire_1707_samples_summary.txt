@@ -1,0 +1,44 @@
+Samples, fire 1707
+==================================================
+26 samples; 46 x 48 blocks of 360 m (2115 inside the grid); 37 channels
+Filled with 0 (block-samples): aspect_sin 234, aspect_cos 234
+Rothermel every 3 h on every 3th 30 m cell (33661 cells)
+Burned area growth per step (km2): min 0.00, median 0.00, max 4.17
+                       min   median      max
+burned_t                 0        0        1
+elevation         -0.00571      245      917
+slope                    0     14.6     35.8
+aspect_sin          -0.871   -0.156     0.91
+aspect_cos           -0.95   -0.219    0.931
+fuel_NB                  0        0        1
+fuel_GR                  0    0.201        1
+fuel_GS                  0    0.611        1
+fuel_SH                  0  0.00694      0.5
+fuel_TU                  0        0    0.146
+fuel_TL                  0  0.00694    0.896
+fuel_SB                  0        0        0
+cc                       0     1.35     42.8
+ch                       0    0.792     24.2
+cbh                      0    0.278     9.31
+cbd                      0 0.000625   0.0344
+nodata                   0        0        0
+u10_mean             -2.62     1.41      4.7
+v10_mean              -5.4    0.598     3.55
+wspd_max             0.387        4     7.82
+gust_max              1.57     4.42     11.1
+t2m_mean              15.5     22.2     31.2
+rh_min                15.5     49.6     97.2
+rain_sum                 0   0.0071    0.219
+fm1_mean              4.76     14.2       60
+fm10_mean             4.65     12.6     32.3
+fm100_mean            7.67     13.2     23.8
+lfm_herb                30     78.2      228
+lfm_woody               60      116      186
+ros_mean                 0    0.279     8.89
+ros_x                -6.36   0.0473     7.34
+ros_y                -4.99        0     7.98
+ros_blockmax             0    0.561     10.5
+fli_mean                 0     6.04 2.13e+03
+hours_since_start        0      150      300
+step_hours              12       12       12
+local_hour            1.32     7.32     13.3

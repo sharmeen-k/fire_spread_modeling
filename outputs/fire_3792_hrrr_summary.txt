@@ -1,0 +1,20 @@
+fireID 3792: 12 observations 2020-09-06 09:16:57+00:00 -> 2020-09-11 21:16:47+00:00
+HRRR hours 2020-08-07 09:00:00+00:00 -> 2020-09-11 23:00:00+00:00 (855); analysis period from 2020-09-05 09:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -116.937 S 32.545 E -116.449 N 32.935
+f00: ok 854/855 (downloaded 0, cached 854); missing 08-12 11Z
+f01: ok 855/855 (downloaded 0, cached 855); missing none
+
+Rotation: LoV 262.5, Latin1 38.5 -> -12.1 to -11.7 deg over the box
+Crop: 17 x 18 HRRR cells (~3 km); land cells 306
+  wspd10  min      0.0  max     18.5  mean     4.02
+  gust    min      0.1  max     23.7  mean     5.32
+  wdir10  min      0.0  max    360.0  mean   175.71
+  rh2     min      1.0  max    100.0  mean    30.32
+  t2m     min      8.9  max     47.7  mean    26.24
+  dswrf   min      0.0  max   1000.0  mean   305.04
+  apcp    min      0.0  max      1.9  mean     0.00
+
+Ignition-area cell (32.767, -116.738): offshore-rule hours 17 of 159
+  first 48 h: max wind 8.1 m/s, max gust 11.9 m/s, min RH 9%
+
+Wrote data\processed\fires\3792\weather\hrrr_hourly.zarr and outputs\fire_3792_hrrr_timeseries.png

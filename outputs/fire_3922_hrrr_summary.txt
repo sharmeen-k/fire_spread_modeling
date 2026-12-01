@@ -1,0 +1,20 @@
+fireID 3922: 12 observations 2018-11-09 09:25:00+00:00 -> 2018-11-14 21:25:10+00:00
+HRRR hours 2018-10-10 09:00:00+00:00 -> 2018-11-14 23:00:00+00:00 (855); analysis period from 2018-11-08 09:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -119.152 S 33.861 E -118.480 N 34.433
+f00: ok 855/855 (downloaded 855, cached 0); missing none
+f01: ok 855/855 (downloaded 855, cached 0); missing none
+
+Rotation: LoV 262.5, Latin1 38.5 -> -13.6 to -13.0 deg over the box
+Crop: 25 x 25 HRRR cells (~3 km); land cells 413
+  wspd10  min      0.0  max     20.5  mean     5.00
+  gust    min      0.2  max     30.0  mean     7.91
+  wdir10  min      0.0  max    360.0  mean   117.69
+  rh2     min      1.0  max    100.0  mean    30.14
+  t2m     min      3.4  max     30.7  mean    17.89
+  dswrf   min      0.0  max    725.8  mean   186.96
+  apcp    min      0.0  max      0.1  mean     0.00
+
+Ignition-area cell (34.211, -118.743): offshore-rule hours 111 of 159
+  first 48 h: max wind 11.7 m/s, max gust 22.5 m/s, min RH 1%
+
+Wrote data\processed\fires\3922\weather\hrrr_hourly.zarr and outputs\fire_3922_hrrr_timeseries.png

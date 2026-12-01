@@ -1,0 +1,20 @@
+fireID 3481: 2 observations 2017-10-26 21:19:20+00:00 -> 2017-10-27 09:19:18+00:00
+HRRR hours 2017-09-26 21:00:00+00:00 -> 2017-10-27 11:00:00+00:00 (735); analysis period from 2017-10-25 21:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -117.502 S 33.424 E -117.156 N 33.747
+f00: ok 724/735 (downloaded 724, cached 0); missing 09-28 21Z, 09-29 12Z, 09-30 07Z, 10-01 07Z, 10-05 23Z, 10-07 12Z, 10-14 10Z, 10-15 02Z, 10-17 07Z, 10-25 07Z, 10-26 14Z
+f01: ok 724/735 (downloaded 724, cached 0); missing 09-28 22Z, 09-29 13Z, 09-30 08Z, 10-01 08Z, 10-06 00Z, 10-07 13Z, 10-14 11Z, 10-15 03Z, 10-17 08Z, 10-25 08Z, 10-26 15Z
+
+Rotation: LoV 262.5, Latin1 38.5 -> -12.5 to -12.2 deg over the box
+Crop: 14 x 13 HRRR cells (~3 km); land cells 180
+  wspd10  min      0.0  max      8.3  mean     2.48
+  gust    min      0.2  max      9.1  mean     3.06
+  wdir10  min      0.0  max    359.9  mean   203.29
+  rh2     min      5.4  max     54.0  mean    17.32
+  t2m     min     10.2  max     37.6  mean    23.98
+  dswrf   min      0.0  max    737.5  mean   167.85
+  apcp    min      0.0  max      0.0  mean     0.00
+
+Ignition-area cell (33.592, -117.344): offshore-rule hours 0 of 39
+  first 48 h: max wind 5.3 m/s, max gust 6.3 m/s, min RH 7%
+
+Wrote data\processed\fires\3481\weather\hrrr_hourly.zarr and outputs\fire_3481_hrrr_timeseries.png

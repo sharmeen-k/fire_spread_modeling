@@ -1,0 +1,20 @@
+fireID 1580: 3 observations 2015-04-28 21:19:37+00:00 -> 2015-04-29 21:19:37+00:00
+HRRR hours 2015-03-29 21:00:00+00:00 -> 2015-04-29 23:00:00+00:00 (747); analysis period from 2015-04-27 21:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -117.581 S 33.208 E -117.228 N 33.530
+f00: ok 735/747 (downloaded 735, cached 0); missing 04-01 10Z, 04-04 09Z, 04-04 17Z, 04-08 00Z, 04-10 11Z, 04-12 11Z, 04-13 11Z, 04-13 21Z, 04-16 13Z, 04-17 00Z, 04-21 22Z, 04-24 23Z
+f01: ok 735/747 (downloaded 0, cached 735); missing 04-01 11Z, 04-04 10Z, 04-04 18Z, 04-08 01Z, 04-10 12Z, 04-12 12Z, 04-13 12Z, 04-13 22Z, 04-16 14Z, 04-17 01Z, 04-21 23Z, 04-25 00Z
+
+Rotation: LoV 262.5, Latin1 38.5 -> -12.5 to -12.3 deg over the box
+Crop: 14 x 13 HRRR cells (~3 km); land cells 147
+  wspd10  min      0.0  max     10.2  mean     3.47
+  gust    min      0.1  max     12.1  mean     4.73
+  wdir10  min      0.1  max    360.0  mean   203.06
+  rh2     min      3.6  max     95.5  mean    37.18
+  t2m     min     11.0  max     37.2  mean    21.96
+  dswrf   min      0.0  max   1076.0  mean   389.20
+  apcp    min      0.0  max      0.1  mean     0.00
+
+Ignition-area cell (33.359, -117.416): offshore-rule hours 0 of 51
+  first 48 h: max wind 7.8 m/s, max gust 10.5 m/s, min RH 4%
+
+Wrote data\processed\fires\1580\weather\hrrr_hourly.zarr and outputs\fire_1580_hrrr_timeseries.png

@@ -1,0 +1,20 @@
+fireID 2752: 7 observations 2017-09-12 21:08:44+00:00 -> 2017-09-15 21:08:43+00:00
+HRRR hours 2017-08-13 21:00:00+00:00 -> 2017-09-15 23:00:00+00:00 (795); analysis period from 2017-09-11 21:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -114.846 S 33.037 E -114.514 N 33.375
+f00: ok 770/795 (downloaded 770, cached 0); missing 08-16 10Z, 08-19 18Z, 08-23 01Z, 08-23 14Z, 08-23 17Z, 08-25 11Z, 08-26 00Z, 08-29 01Z, 08-29 05Z, 09-01 10Z, 09-01 12Z, 09-02 00Z, 09-02 06Z, 09-03 20Z, 09-04 01Z, 09-04 02Z, 09-04 04Z, 09-05 23Z, 09-06 03Z, 09-06 06Z, 09-07 09Z, 09-07 13Z, 09-09 19Z, 09-12 09Z, 09-14 09Z
+f01: ok 770/795 (downloaded 770, cached 0); missing 08-16 11Z, 08-19 19Z, 08-23 02Z, 08-23 15Z, 08-23 18Z, 08-25 12Z, 08-26 01Z, 08-29 02Z, 08-29 06Z, 09-01 11Z, 09-01 13Z, 09-02 01Z, 09-02 07Z, 09-03 21Z, 09-04 02Z, 09-04 03Z, 09-04 05Z, 09-06 00Z, 09-06 04Z, 09-06 07Z, 09-07 10Z, 09-07 14Z, 09-09 20Z, 09-12 10Z, 09-14 10Z
+
+Rotation: LoV 262.5, Latin1 38.5 -> -10.8 to -10.6 deg over the box
+Crop: 14 x 12 HRRR cells (~3 km); land cells 166
+  wspd10  min      0.1  max     14.9  mean     3.70
+  gust    min      0.1  max     20.0  mean     5.51
+  wdir10  min      0.0  max    360.0  mean   222.23
+  rh2     min     14.0  max     83.6  mean    31.96
+  t2m     min     19.2  max     42.2  mean    31.73
+  dswrf   min      0.0  max    931.0  mean   287.20
+  apcp    min      0.0  max      2.3  mean     0.00
+
+Ignition-area cell (33.195, -114.685): offshore-rule hours 0 of 99
+  first 48 h: max wind 4.5 m/s, max gust 6.9 m/s, min RH 15%
+
+Wrote data\processed\fires\2752\weather\hrrr_hourly.zarr and outputs\fire_2752_hrrr_timeseries.png

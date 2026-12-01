@@ -1,0 +1,20 @@
+fireID 1679: 15 observations 2019-06-06 21:19:36+00:00 -> 2019-06-13 21:19:36+00:00
+HRRR hours 2019-05-07 21:00:00+00:00 -> 2019-06-13 23:00:00+00:00 (891); analysis period from 2019-06-05 21:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -117.574 S 33.174 E -117.236 N 33.611
+f00: ok 888/891 (downloaded 888, cached 0); missing 06-11 17Z, 06-11 19Z, 06-11 20Z
+f01: ok 889/891 (downloaded 889, cached 0); missing 06-11 18Z, 06-11 19Z
+
+Rotation: LoV 262.5, Latin1 38.5 -> -12.6 to -12.2 deg over the box
+Crop: 18 x 14 HRRR cells (~3 km); land cells 208
+  wspd10  min      0.0  max      9.9  mean     2.48
+  gust    min      0.0  max     12.1  mean     3.13
+  wdir10  min      0.0  max    360.0  mean   199.71
+  rh2     min      6.1  max    100.0  mean    78.01
+  t2m     min     11.4  max     39.5  mean    19.31
+  dswrf   min      0.0  max   1077.0  mean   330.70
+  apcp    min      0.0  max      1.6  mean     0.00
+
+Ignition-area cell (33.444, -117.404): offshore-rule hours 4 of 195
+  first 48 h: max wind 4.8 m/s, max gust 5.4 m/s, min RH 62%
+
+Wrote data\processed\fires\1679\weather\hrrr_hourly.zarr and outputs\fire_1679_hrrr_timeseries.png

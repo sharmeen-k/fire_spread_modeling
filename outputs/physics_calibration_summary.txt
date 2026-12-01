@@ -1,0 +1,14 @@
+Physics calibration (rate-of-spread adjustment factor, training fires only)
+============================================================
+ ros_factor  steps  steps_growing   iou  iou_new  iou_new_pooled  area_ratio_median
+      0.030    766            299 0.815    0.068           0.051              0.634
+      0.050    766            299 0.791    0.077           0.067              1.000
+      0.100    766            299 0.730    0.094           0.094              2.000
+      0.150    766            299 0.673    0.098           0.101              3.246
+      0.200    766            299 0.622    0.099           0.102              4.667
+      0.300    766            299 0.545    0.095           0.094              7.436
+      0.500    766            299 0.437    0.078           0.075             13.750
+      0.750    766            299 0.352    0.064           0.058             21.500
+      1.000    766            299 0.298    0.053           0.047             31.000
+
+Chosen factor: 0.2 (written to physics_calibration.json)

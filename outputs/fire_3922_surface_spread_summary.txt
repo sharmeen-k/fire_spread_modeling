@@ -1,0 +1,30 @@
+Rothermel surface spread vs observed advance, fire 3922
+============================================================
+Window 1260 x 1185 cells at 30 m, 918837 burnable; 11 steps; hourly runs (stride 1 h); 100-h moisture: nelson; wind limit off
+Observed: distance of newly burned cells from the previous perimeter / step length (p90).
+Predicted: Rothermel forward spread rate, mean over the step's hours, p90 over the same cells.
+
+Steps with >= 150 new cells: 11
+  MAPE 2980 %   geometric mean ratio pred/obs 16.56   within 2x 9 %
+  under-predicted 0 %   over-predicted 100 %   Spearman r 0.24
+
+By step (m/min)
+------------------------------------------------------------
+ step                           t_end_utc  hours  new_km2  obs_p90_m_min  pred_p90_m_min  obs_max_m_min  pred_max_m_min  burnable_share
+    0 2018-11-09 21:25:09.662306509+00:00     12   183.24          19.23           31.27          24.66           85.50            0.87
+    1 2018-11-10 09:25:08.281443291+00:00     12   114.85           2.92           12.92           6.04           59.47            0.86
+    2 2018-11-10 21:25:08.742264020+00:00     12     9.28           1.34            9.25           2.32           37.61            0.90
+    3 2018-11-11 09:25:08.734719792+00:00     12     0.15           0.14           13.62           0.19           22.47            0.99
+    4 2018-11-11 21:25:09.615535460+00:00     12     9.17           2.16           20.61           3.25           70.10            0.92
+    5 2018-11-12 09:25:09.713531593+00:00     12     1.13           0.66           15.25           0.91           44.54            0.96
+    6 2018-11-12 21:25:09.559955161+00:00     12     1.86           6.39           38.12           6.89           69.05            0.69
+    7 2018-11-13 09:25:09.593539550+00:00     12     0.44           0.30           20.72           0.42           51.57            0.96
+    8 2018-11-13 21:25:09.887673108+00:00     12     3.31           0.79           28.69           1.14           82.00            0.98
+    9 2018-11-14 09:25:10.234220408+00:00     12     3.16           1.28           39.50           1.69           54.56            0.97
+   10 2018-11-14 21:25:10.273181664+00:00     12     0.34           0.42           21.42           0.56           54.44            0.89
+
+Notes
+- Largefire perimeters come from 375 m VIIRS detections; advance rates below ~0.5 m/min are not resolved.
+- Rothermel gives the head-fire rate; the observed p90 advance mixes head, flank and backing spread and
+  includes spotting, so over-prediction on slow steps and under-prediction on spotting-driven runs
+  are expected. Crown fire is not modelled (chaparral is a surface fuel in Rothermel).

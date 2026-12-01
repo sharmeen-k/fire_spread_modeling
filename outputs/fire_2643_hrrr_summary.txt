@@ -1,0 +1,20 @@
+fireID 2643: 13 observations 2018-07-30 21:19:31+00:00 -> 2018-08-05 21:19:33+00:00
+HRRR hours 2018-06-30 21:00:00+00:00 -> 2018-08-05 23:00:00+00:00 (867); analysis period from 2018-07-29 21:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -117.590 S 33.147 E -117.211 N 33.550
+f00: ok 829/867 (downloaded 829, cached 0); missing 06-30 23Z, 07-03 17Z, 07-05 19Z, 07-07 16Z, 07-08 13Z, 07-11 16Z, 07-11 17Z, 07-12 12Z, 07-12 13Z, 07-15 10Z, 07-15 13Z, 07-16 14Z, 07-16 20Z, 07-18 19Z, 07-19 21Z, 07-20 09Z, 07-20 10Z, 07-20 15Z, 07-21 18Z, 07-22 04Z, 07-23 22Z, 07-25 19Z, 07-26 06Z, 07-27 14Z, 07-27 15Z, 07-27 16Z, 07-28 23Z, 07-30 20Z, 07-31 02Z, 07-31 17Z, 08-01 07Z, 08-02 07Z, 08-02 23Z, 08-03 06Z, 08-04 20Z, 08-04 21Z, 08-05 15Z, 08-05 17Z
+f01: ok 828/867 (downloaded 828, cached 0); missing 07-01 00Z, 07-03 18Z, 07-05 20Z, 07-07 17Z, 07-08 14Z, 07-11 16Z, 07-11 17Z, 07-11 18Z, 07-12 13Z, 07-12 14Z, 07-15 11Z, 07-15 14Z, 07-16 15Z, 07-16 21Z, 07-18 20Z, 07-19 22Z, 07-20 10Z, 07-20 11Z, 07-20 16Z, 07-21 19Z, 07-22 05Z, 07-23 23Z, 07-25 20Z, 07-26 07Z, 07-27 15Z, 07-27 16Z, 07-27 17Z, 07-29 00Z, 07-30 21Z, 07-31 03Z, 07-31 18Z, 08-01 08Z, 08-02 08Z, 08-03 00Z, 08-03 07Z, 08-04 21Z, 08-04 22Z, 08-05 16Z, 08-05 18Z
+
+Rotation: LoV 262.5, Latin1 38.5 -> -12.5 to -12.2 deg over the box
+Crop: 16 x 14 HRRR cells (~3 km); land cells 176
+  wspd10  min      0.0  max      7.5  mean     2.29
+  gust    min      0.1  max      9.1  mean     2.67
+  wdir10  min      0.0  max    360.0  mean   212.98
+  rh2     min     16.8  max    100.0  mean    66.47
+  t2m     min     15.0  max     38.9  mean    24.47
+  dswrf   min      0.0  max   1033.0  mean   332.53
+  apcp    min      0.0  max      0.6  mean     0.00
+
+Ignition-area cell (33.365, -117.384): offshore-rule hours 0 of 171
+  first 48 h: max wind 5.6 m/s, max gust 6.2 m/s, min RH 41%
+
+Wrote data\processed\fires\2643\weather\hrrr_hourly.zarr and outputs\fire_2643_hrrr_timeseries.png

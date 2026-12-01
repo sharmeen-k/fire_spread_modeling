@@ -1,0 +1,20 @@
+fireID 3563: 23 observations 2019-10-30 09:24:05+00:00 -> 2019-11-10 09:24:03+00:00
+HRRR hours 2019-09-30 09:00:00+00:00 -> 2019-11-10 11:00:00+00:00 (987); analysis period from 2019-10-29 09:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -118.689 S 34.166 E -118.347 N 34.530
+f00: ok 987/987 (downloaded 987, cached 0); missing none
+f01: ok 987/987 (downloaded 987, cached 0); missing none
+
+Rotation: LoV 262.5, Latin1 38.5 -> -13.2 to -12.9 deg over the box
+Crop: 15 x 13 HRRR cells (~3 km); land cells 195
+  wspd10  min      0.0  max     20.1  mean     3.89
+  gust    min      0.1  max     30.0  mean     5.58
+  wdir10  min      0.0  max    360.0  mean   143.85
+  rh2     min      1.0  max    100.0  mean    17.42
+  t2m     min      2.3  max     34.3  mean    17.77
+  dswrf   min      0.0  max    765.6  mean   189.57
+  apcp    min      0.0  max      0.0  mean     0.00
+
+Ignition-area cell (34.339, -118.512): offshore-rule hours 54 of 291
+  first 48 h: max wind 12.9 m/s, max gust 22.3 m/s, min RH 4%
+
+Wrote data\processed\fires\3563\weather\hrrr_hourly.zarr and outputs\fire_3563_hrrr_timeseries.png

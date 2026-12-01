@@ -1,0 +1,44 @@
+Samples, fire 1582
+==================================================
+4 samples; 48 x 44 blocks of 360 m (2021 inside the grid); 37 channels
+Filled with 0 (block-samples): aspect_sin 220, aspect_cos 220
+Rothermel every 3 h on every 3th 30 m cell (29784 cells)
+Burned area growth per step (km2): min 0.00, median 0.28, max 1.08
+                      min   median      max
+burned_t                0        0        1
+elevation         -0.0451      189      779
+slope                   0     13.9       36
+aspect_sin         -0.946    -0.16     0.89
+aspect_cos         -0.976   -0.199    0.986
+fuel_NB                 0        0        1
+fuel_GR                 0    0.174        1
+fuel_GS                 0    0.569        1
+fuel_SH                 0        0    0.486
+fuel_TU                 0        0    0.174
+fuel_TL                 0  0.00694    0.875
+fuel_SB                 0        0        0
+cc                      0    0.799     42.9
+ch                      0    0.451     22.8
+cbh                     0    0.147     9.79
+cbd                     0 0.000417   0.0402
+nodata                  0        0        0
+u10_mean           -0.709     1.44     3.63
+v10_mean             -3.3  -0.0135     2.14
+wspd_max              2.8     4.35     7.38
+gust_max             3.15     5.79     9.67
+t2m_mean             17.3     23.3     27.6
+rh_min               7.03     25.4     60.3
+rain_sum                0        0    0.019
+fm1_mean             3.96     8.66     18.4
+fm10_mean            5.03     7.77       18
+fm100_mean           10.4     12.6     15.6
+lfm_herb               30     33.2       84
+lfm_woody            85.4      121      159
+ros_mean                0     2.27     10.7
+ros_x               -5.98     1.09     8.94
+ros_y               -4.33   0.0591     6.88
+ros_blockmax            0     3.57     19.5
+fli_mean                0      139 1.47e+03
+hours_since_start       0       18       36
+step_hours             12       12       12
+local_hour           1.32     7.32     13.3

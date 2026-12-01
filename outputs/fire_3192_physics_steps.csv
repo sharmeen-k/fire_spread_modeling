@@ -1,0 +1,2 @@
+fire,step,iou,iou_new,new_obs,new_pred,tp_new,union_new,area_ratio
+3192,0,0.8828125,0.26229508196721313,43,34,16,61,0.7906976744186046

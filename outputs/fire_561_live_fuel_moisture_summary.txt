@@ -1,0 +1,34 @@
+Live fuel moisture, fire 561
+==================================================
+Model: NFDRS4 GSI (1.0); gridMET daily weather; spin-up 365 days from 2017-02-11; herbs annual: True
+gridMET cells modeled: 96 (under 172 HRRR land cells)
+
+Land cells, fire period (%; GSI 0-1)
+--------------------------------------------------
+  variable   min   p10  median   p90   max
+herbaceous 30.00 30.00   30.00 30.00 30.00
+     woody 60.00 60.00   60.00 60.00 60.00
+       GSI  0.09  0.14    0.20  0.28  0.35
+
+Nearest land cell to ignition (35.040, -120.540), monthly means before the fire
+--------------------------------------------------
+             herb  woody  GSI
+2017-02-01 109.87 110.83 0.68
+2017-03-01 168.87 148.37 0.82
+2017-04-01 210.72 175.00 0.91
+2017-05-01 205.62 171.76 0.90
+2017-06-01 223.53 183.16 0.94
+2017-07-01 229.38 186.88 0.95
+2017-08-01 232.68 188.98 0.96
+2017-09-01 182.72 157.19 0.85
+2017-10-01  99.99 105.73 0.66
+2017-11-01  30.00  60.00 0.29
+2017-12-01  30.00  60.00 0.00
+2018-01-01  30.00  60.00 0.01
+2018-02-01  30.00  60.00 0.17
+
+On the first fire day (2018-02-11): herb 30%, woody 60%, GSI 0.20
+
+Notes
+- Values at the NFDRS limits (herb 30%, woody 60%) mean the model considers the vegetation dormant/cured.
+- Check against FEMS field samples (chamise) before using these in the spread model.

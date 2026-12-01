@@ -1,0 +1,31 @@
+fireID 1622: 7 records, 2016-06-20 21:21:37.740756672+00:00 -> 2016-06-23 21:21:41.247628182+00:00
+Grid EPSG:32611 @ 30 m: 675 x 625 cells, bounds [405750.0, 3773250.0, 426000.0, 3792000.0]
+LANDFIRE download box (WGS84, padded 0.01 deg): W -118.0338  S 34.0858  E -117.7922  N 34.2765
+
+DEM: reusing data\processed\fires\1622\static\dem.tif
+dem (m)        min     68.84  max   1642.41  mean    571.00  nodata  0.00%
+slope (deg)    min      0.00  max     58.77  mean     18.56  nodata  0.00%
+aspect (deg)   min      0.00  max    360.00  mean    192.67  nodata  0.33%
+
+Perimeters on grid:
+  first record area      11.95 km2
+  last record area       32.78 km2   (farea last = 32.82, max = 32.82)
+  union of records       32.78 km2
+  IoU(last, union) = 1.000   (~1.0 means perimeters are cumulative)
+  farea monotonic non-decreasing: True
+
+LANDFIRE dir: C:\fire_spread_modelling\data\raw\landfire\LF2016_Remap
+  fbfm40  <- LF2016_FBFM40_CONUS.tif  src CRS EPSG:5070  nodata 32767.0
+  fbfm40 (1)     min     91.00  max    189.00  mean    119.92  nodata  0.00%
+  cc      <- LF2016_CC_CONUS.tif  src CRS EPSG:5070  nodata 32767.0
+  cc (%)         min      0.00  max     75.00  mean     14.75  nodata  0.00%
+  ch      <- LF2016_CH_CONUS.tif  src CRS EPSG:5070  nodata 32767.0
+  ch (m)         min      0.00  max     43.00  mean      8.06  nodata  0.00%
+  cbh     <- LF2016_CBH_CONUS.tif  src CRS EPSG:5070  nodata 32767.0
+  cbh (m)        min      0.00  max     10.00  mean      2.23  nodata  0.00%
+  cbd     <- LF2016_CBD_CONUS.tif  src CRS EPSG:5070  nodata 32767.0
+  cbd (kg m-3)   min      0.00  max      0.34  mean      0.01  nodata  0.00%
+  FBFM40 inside burned union (top 10 codes): 122:31.2%, 121:17.1%, 147:15.9%, 102:9.2%, 142:5.7%, 183:4.9%, 91:4.3%, 184:2.9%, 165:1.9%, 187:1.9%
+  non-burnable fraction inside burned area: 5.3%
+
+Wrote rasters to data\processed\fires\1622; figure outputs\fire_1622_alignment.png

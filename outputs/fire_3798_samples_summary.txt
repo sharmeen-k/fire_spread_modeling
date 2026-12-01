@@ -1,0 +1,43 @@
+Samples, fire 3798
+==================================================
+60 samples; 119 x 128 blocks of 360 m (14986 inside the grid); 37 channels
+Rothermel every 3 h on every 3th 30 m cell (211553 cells)
+Burned area growth per step (km2): min 0.00, median 2.38, max 83.53
+                     min   median      max
+burned_t               0        0        1
+elevation           80.2 1.15e+03 2.78e+03
+slope              0.461     21.9     44.8
+aspect_sin         -0.99  -0.0507    0.948
+aspect_cos        -0.997  -0.0386    0.998
+fuel_NB                0  0.00694        1
+fuel_GR                0   0.0833        1
+fuel_GS                0    0.521        1
+fuel_SH                0        0        1
+fuel_TU                0        0    0.965
+fuel_TL                0  0.00694     0.75
+fuel_SB                0        0   0.0694
+cc                     0     4.86     64.7
+ch                     0      2.2     35.3
+cbh                    0    0.458       10
+cbd                    0  0.00444    0.132
+nodata                 0        0        0
+u10_mean           -10.1    0.283     7.92
+v10_mean           -11.5    0.185     9.51
+wspd_max           0.678     4.85     18.5
+gust_max            1.64     6.01     24.8
+t2m_mean            10.7     23.4     37.7
+rh_min                 1     11.6     92.8
+rain_sum               0        0     17.1
+fm1_mean            2.07     5.22       60
+fm10_mean           3.02     5.39     59.9
+fm100_mean          5.04     6.51     39.7
+lfm_herb              30       30     49.2
+lfm_woody             60       60     72.2
+ros_mean               0     5.71     49.2
+ros_x              -41.4    0.108     30.8
+ros_y              -39.1   0.0982     32.3
+ros_blockmax           0     7.43     63.9
+fli_mean               0      546 1.92e+04
+hours_since_start      0      354      708
+step_hours            12       12       12
+local_hour          1.35     7.35     13.4

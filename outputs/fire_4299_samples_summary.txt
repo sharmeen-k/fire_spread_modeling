@@ -1,0 +1,44 @@
+Samples, fire 4299
+==================================================
+49 samples; 228 x 144 blocks of 360 m (32461 inside the grid); 37 channels
+Filled with 0 (block-samples): aspect_sin 239659, aspect_cos 239659, cc 148274, ch 148274, cbh 148274, cbd 148274
+Rothermel every 3 h on every 3th 30 m cell (394540 cells)
+Burned area growth per step (km2): min 0.00, median 4.74, max 294.98
+                        min  median      max
+burned_t                  0       0        1
+elevation         -0.000323     585 2.25e+03
+slope                     0    17.8     47.1
+aspect_sin           -0.988       0    0.984
+aspect_cos           -0.998 -0.0954    0.986
+fuel_NB                   0       0        1
+fuel_GR                   0   0.104        1
+fuel_GS                   0   0.507        1
+fuel_SH                   0       0        1
+fuel_TU                   0       0    0.896
+fuel_TL                   0       0    0.986
+fuel_SB                   0       0        0
+cc                        0    3.85     63.9
+ch                        0    2.06     32.8
+cbh                       0   0.512       10
+cbd                       0 0.00306    0.137
+nodata                    0       0        1
+u10_mean              -13.7  -0.799     10.2
+v10_mean              -16.1  -0.584     5.26
+wspd_max              0.897    4.64     27.1
+gust_max               1.48    6.09     36.5
+t2m_mean              -1.85      14     24.3
+rh_min                 1.05    14.6     92.3
+rain_sum                  0       0    0.128
+fm1_mean               2.55     6.9     34.2
+fm10_mean              4.13    7.75     23.4
+fm100_mean             6.69    8.92     17.8
+lfm_herb                 30      30       30
+lfm_woody                60      60       60
+ros_mean                  0     4.5     56.2
+ros_x                 -46.7  -0.508     23.8
+ros_y                   -42  -0.013     24.8
+ros_blockmax              0    6.01     68.2
+fli_mean                  0     369 1.52e+04
+hours_since_start         0     288      576
+step_hours               12      12       12
+local_hour             1.43    1.45     13.4

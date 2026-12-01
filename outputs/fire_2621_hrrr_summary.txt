@@ -1,0 +1,20 @@
+fireID 2621: 4 observations 2020-06-01 21:32:07+00:00 -> 2020-06-03 09:32:08+00:00
+HRRR hours 2020-05-02 21:00:00+00:00 -> 2020-06-03 11:00:00+00:00 (759); analysis period from 2020-05-31 21:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -120.719 S 35.299 E -120.357 N 35.625
+f00: ok 759/759 (downloaded 759, cached 0); missing none
+f01: ok 759/759 (downloaded 759, cached 0); missing none
+
+Rotation: LoV 262.5, Latin1 38.5 -> -14.5 to -14.2 deg over the box
+Crop: 14 x 13 HRRR cells (~3 km); land cells 182
+  wspd10  min      0.0  max      9.3  mean     2.92
+  gust    min      0.1  max     11.3  mean     3.94
+  wdir10  min      0.0  max    359.9  mean   204.34
+  rh2     min     21.6  max    100.0  mean    55.87
+  t2m     min      9.6  max     34.5  mean    19.26
+  dswrf   min      0.0  max   1052.0  mean   321.85
+  apcp    min      0.0  max      0.0  mean     0.00
+
+Ignition-area cell (35.458, -120.534): offshore-rule hours 0 of 63
+  first 48 h: max wind 6.0 m/s, max gust 7.1 m/s, min RH 26%
+
+Wrote data\processed\fires\2621\weather\hrrr_hourly.zarr and outputs\fire_2621_hrrr_timeseries.png

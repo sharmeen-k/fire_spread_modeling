@@ -1,0 +1,20 @@
+fireID 2709: 3 observations 2019-09-05 21:19:01+00:00 -> 2019-09-06 21:19:01+00:00
+HRRR hours 2019-08-06 21:00:00+00:00 -> 2019-09-06 23:00:00+00:00 (747); analysis period from 2019-09-04 21:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -117.429 S 33.398 E -117.083 N 33.713
+f00: ok 742/747 (downloaded 742, cached 0); missing 08-31 20Z, 08-31 21Z, 08-31 22Z, 08-31 23Z, 09-01 01Z
+f01: ok 745/747 (downloaded 745, cached 0); missing 08-31 21Z, 08-31 22Z
+
+Rotation: LoV 262.5, Latin1 38.5 -> -12.4 to -12.2 deg over the box
+Crop: 13 x 12 HRRR cells (~3 km); land cells 156
+  wspd10  min      0.0  max     10.4  mean     2.43
+  gust    min      0.1  max     13.0  mean     2.95
+  wdir10  min      0.1  max    360.0  mean   184.80
+  rh2     min     10.5  max     90.4  mean    45.13
+  t2m     min     18.8  max     38.2  mean    27.69
+  dswrf   min      0.0  max    940.1  mean   311.23
+  apcp    min      0.0  max      0.0  mean     0.00
+
+Ignition-area cell (33.551, -117.268): offshore-rule hours 0 of 51
+  first 48 h: max wind 7.4 m/s, max gust 8.7 m/s, min RH 23%
+
+Wrote data\processed\fires\2709\weather\hrrr_hourly.zarr and outputs\fire_2709_hrrr_timeseries.png

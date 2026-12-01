@@ -1,0 +1,36 @@
+Dead fuel moisture, fire 5021
+==================================================
+Model: Nelson (2000) via NFDRS4 1.0; hourly; 247 HRRR cells; spin-up 696 h from 2020-10-30 09:00:00 UTC
+Gap-filled weather hours in the run: analyses 1, solar/rain 1 (rain set to 0)
+Rejected NFDRS4 updates: 0
+Land cells summarized: 247 of 256
+
+Moisture over land cells, analysis period (%)
+--------------------------------------------------
+   cls  min  p10  median  p90  max
+   1-h  2.9  4.0     5.7 11.1 23.7
+  10-h  5.0  5.7     6.7 10.2 20.9
+ 100-h  8.8 10.4    12.7 15.5 18.3
+1000-h 11.0 12.7    15.6 19.5 20.6
+
+Nelson vs gridMET (Nelson at 21Z ~ 13:00 PST vs gridMET same day)
+--------------------------------------------------
+   cls    n  nelson  gridmet  bias  rmse    r
+ 100-h 1482   12.68     8.08  4.59  4.86 0.74
+1000-h 1482   15.89    11.84  4.05  4.36 0.78
+
+Cell nearest ignition (33.718, -117.709) at the first 8 observations
+--------------------------------------------------
+obs_time_utc  T_C  RH_%  fm1  fm10  fm100  fm1000
+ 11-29 09:20 11.4  14.3  5.3   6.2   14.7    16.0
+ 11-29 21:20 21.7  16.3  5.1   6.3   14.0    15.8
+ 11-30 09:20 13.6  15.6  5.9   6.2   13.2    15.9
+ 11-30 21:20 24.2  18.0  5.3   6.3   12.7    15.9
+ 12-01 09:20 13.8  18.1  6.4   6.1   12.0    15.9
+ 12-01 21:20 21.6  22.2  5.8   6.6   11.6    16.0
+ 12-02 09:20 13.5  18.2  6.8   6.8   11.1    16.0
+ 12-02 21:20 23.7  19.2  7.0   8.0   10.8    16.0
+
+Notes
+- 1-h and 10-h respond within hours; 100-h and 1000-h carry their gridMET start value for weeks.
+- gridMET values are daily and represent afternoon conditions.

@@ -1,0 +1,44 @@
+Samples, fire 3922
+==================================================
+11 samples; 119 x 113 blocks of 360 m (13216 inside the grid); 37 channels
+Filled with 0 (block-samples): aspect_sin 25344, aspect_cos 25344, cc 6930, ch 6930, cbh 6930, cbd 6930
+Rothermel every 3 h on every 3th 30 m cell (124882 cells)
+Burned area growth per step (km2): min 0.15, median 3.16, max 183.24
+                     min   median      max
+burned_t               0        0        1
+elevation         -0.866      265 1.08e+03
+slope                  0     9.94     40.5
+aspect_sin            -1        0    0.999
+aspect_cos            -1  -0.0353        1
+fuel_NB                0    0.139        1
+fuel_GR                0   0.0625        1
+fuel_GS                0    0.368        1
+fuel_SH                0        0        1
+fuel_TU                0        0   0.0972
+fuel_TL                0        0    0.826
+fuel_SB                0        0        0
+cc                     0    0.312       48
+ch                     0     0.16     28.3
+cbh                    0   0.0146     9.48
+cbd                    0 0.000278   0.0451
+nodata                 0        0        1
+u10_mean             -13     -3.6      3.6
+v10_mean             -14    -1.86     2.45
+wspd_max            1.54     8.39     20.4
+gust_max            2.67     12.7     29.6
+t2m_mean            11.2     18.2       23
+rh_min                 1     6.25     61.8
+rain_sum               0        0        0
+fm1_mean            2.26      4.1     13.6
+fm10_mean           4.48     6.44     14.7
+fm100_mean             9     13.4     19.6
+lfm_herb              30       30       30
+lfm_woody             60       60       60
+ros_mean               0     6.48     64.2
+ros_x              -49.2    -3.91     10.1
+ros_y              -49.8    -2.16     12.3
+ros_blockmax           0     10.9     79.7
+fli_mean               0      531 2.35e+04
+hours_since_start      0       60      120
+step_hours            12       12       12
+local_hour          1.42     1.42     13.4

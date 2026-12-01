@@ -1,0 +1,20 @@
+fireID 4137: 2 observations 2019-11-26 09:29:04+00:00 -> 2019-11-26 21:29:04+00:00
+HRRR hours 2019-10-27 09:00:00+00:00 -> 2019-11-26 23:00:00+00:00 (735); analysis period from 2019-11-25 09:00:00+00:00 (earlier hours = 30-day fuel moisture spin-up)
+Box W -119.958 S 34.305 E -119.582 N 34.657
+f00: ok 734/735 (downloaded 734, cached 0); missing 11-22 18Z
+f01: ok 733/735 (downloaded 733, cached 0); missing 11-22 18Z, 11-22 19Z
+
+Rotation: LoV 262.5, Latin1 38.5 -> -14.0 to -13.7 deg over the box
+Crop: 15 x 14 HRRR cells (~3 km); land cells 139
+  wspd10  min      0.0  max     22.3  mean     5.09
+  gust    min      0.3  max     33.4  mean     7.74
+  wdir10  min      0.0  max    360.0  mean   191.05
+  rh2     min      5.0  max    100.0  mean    40.43
+  t2m     min     -3.4  max     24.2  mean    13.51
+  dswrf   min      0.0  max    654.9  mean   186.91
+  apcp    min      0.0  max      0.0  mean     0.00
+
+Ignition-area cell (34.479, -119.760): offshore-rule hours 11 of 39
+  first 48 h: max wind 16.5 m/s, max gust 18.9 m/s, min RH 7%
+
+Wrote data\processed\fires\4137\weather\hrrr_hourly.zarr and outputs\fire_4137_hrrr_timeseries.png
