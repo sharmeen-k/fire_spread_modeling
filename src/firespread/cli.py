@@ -74,6 +74,16 @@ def _train(cfg, args) -> None:
         log_.info("\n%s\nSaved to %s", table.to_string(), run_dir)
 
 
+def _evaluate(cfg, args) -> None:
+    from . import logs, ml, spatial_eval
+
+    run_dir = cfg.outputs_dir / "training" / args.run
+    log_ = logs.setup(cfg.outputs_dir / "logs", f"evaluate_{args.run}")
+    fires = ml.load_shards(args.samples_dir or cfg.processed_dir / "fires", cfg.outputs_dir / "split.csv")
+    table = spatial_eval.run(fires, run_dir, log=log_.info)
+    log_.info("\n%s\nSaved to %s", table.to_string(), run_dir)
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="firespread", description="Hybrid wildfire spread modeling pipeline")
     ap.add_argument("--version", action="version", version=f"firespread {__version__}")
@@ -124,6 +134,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="folder of <id>.zarr shards or of <id>/samples/samples.zarr (default: data/processed/fires)",
     )
     p.add_argument("--summary-only", action="store_true", help="only rebuild the tables from finished runs")
+    p = sub.add_parser(
+        "evaluate", help="displacement-tolerant scores (tolerance F1, Fractions Skill Score) of trained runs"
+    )
+    p.add_argument("--run", default="run_02", help="outputs/training/<run>/")
+    p.add_argument("--samples-dir", type=Path, help="as for train (default: data/processed/fires)")
     p = sub.add_parser("calibrate-physics", help="fit the ROS adjustment factor on training fires")
     p.add_argument(
         "--steps", type=int, help="training steps to sample (0 = all); default physics.calib_steps"
@@ -162,6 +177,8 @@ def main(argv: list[str] | None = None) -> int:
             make_split(cfg)
         elif args.cmd == "train":
             _train(cfg, args)
+        elif args.cmd == "evaluate":
+            _evaluate(cfg, args)
         elif args.cmd == "calibrate-physics":
             from . import spread_engine
 
