@@ -165,6 +165,11 @@ def run(cfg: Config, fire_id: int) -> None:
     interp = Bilinear(wx["x"].values, wx["y"].values, hx.ravel(), hy.ravel())
     nearest = nearest_land_index(wx["land"].values.astype(bool)) if "land" in wx else None
     north = np.deg2rad(true_north_azimuth(lon.ravel(), lat.ravel(), grid.crs)).reshape(nby, nbx)
+    wind_adjust = None
+    if cfg.windninja.enabled:
+        from .windninja import WindAdjust
+
+        wind_adjust = WindAdjust(cfg, fire_id, X.ravel(), Y.ravel())
 
     def field(ds, var, idx):
         a = np.asarray(ds[var].isel(time=idx).values, float)
@@ -206,11 +211,17 @@ def run(cfg: Config, fire_id: int) -> None:
         # rotate earth-relative u/v to grid axes (true north lies at grid azimuth `north`)
         cn, sn = np.cos(north), np.sin(north)
         ug, vg = u * cn + v * sn, -u * sn + v * cn
+        gust = field(wx, "gust", iw)
+        if wind_adjust is not None:  # WindNinja speed-up and deflection (gusts scaled by the same ratio)
+            for j, t in enumerate(hrs):
+                a, c_ = wind_adjust.apply(t, ug[j].ravel(), vg[j].ravel())
+                ug[j], vg[j] = a.reshape(nby, nbx), c_.reshape(nby, nbx)
+                gust[j] = gust[j] * wind_adjust.factors(t)[0].reshape(nby, nbx)
         ch.update(
             u10_mean=ug.mean(0),
             v10_mean=vg.mean(0),
-            wspd_max=np.hypot(u, v).max(0),
-            gust_max=field(wx, "gust", iw).max(0),
+            wspd_max=np.hypot(ug, vg).max(0),
+            gust_max=gust.max(0),
             t2m_mean=field(wx, "t2m", iw).mean(0),
             rh_min=field(wx, "rh2", iw).min(0),
             rain_sum=field(wx, "apcp", iw).sum(0),

@@ -212,6 +212,41 @@ def test_fire_pipeline(catalog, web, fake_herbie, fake_nfdrs4):
     assert (cfg.outputs_dir / f"fire_{fid}_physics_steps.csv").exists()
     assert sm2.attrs["fireID"] == fid and sm2.attrs["phys_ros_factor"] == 0.5  # metadata kept
 
+    # WindNinja-adjusted winds (stand-in CLI: 1.5x speed-up, turned 20 degrees clockwise)
+    from pathlib import Path
+
+    from firespread import windninja as WN
+    from firespread.surface_spread import SpreadInputs
+
+    wcfg = cfg.model_copy(deep=True)
+    wcfg.windninja.exe = str(Path(__file__).parent / "fake_windninja.py")
+    wcfg.windninja.every_hours, wcfg.windninja.workers = 6, 2
+    assert WN.run(wcfg, fid, max_times=2) is None  # partial run: resumable, no cube yet
+    assert WN.run(wcfg, fid) == WN.cube_path(cfg, fid)
+    wn = xr.open_zarr(WN.cube_path(cfg, fid), zarr_format=3, consolidated=False).load()
+    assert np.isfinite(wn["wn_u"].values).all() and wn.sizes["time"] >= 3
+    s_in = np.hypot(wn["in_u"], wn["in_v"]).values
+    s_wn = np.hypot(wn["wn_u"], wn["wn_v"]).values
+    assert 1.3 < np.median(s_wn[s_in > 1] / s_in[s_in > 1]) < 1.7
+
+    t = pd.Timestamp(wn["time"].values[1])
+    win = S.sample_geometry(cfg, fid, io.Grid.from_json(fdir / "grid.json")).inside
+    a0 = SpreadInputs(cfg, fid, win, stride=3).at(t)
+    wcfg.windninja.enabled = True
+    a1 = SpreadInputs(wcfg, fid, win, stride=3).at(t)
+    fast = a0["wind_10m_ms"] > 1
+    assert 1.3 < np.median(a1["wind_10m_ms"][fast] / a0["wind_10m_ms"][fast]) < 1.7
+    turn = np.mod(a1["wind_from_deg"] - a0["wind_from_deg"] + 180, 360) - 180
+    assert 15 < np.median(turn[fast]) < 25  # from-direction turned clockwise
+
+    S.run(wcfg, fid)  # samples with WindNinja winds
+    sm3 = xr.open_zarr(S.out_path(cfg, fid), zarr_format=3, consolidated=False).load()
+    w0 = sm2["inputs"].sel(channel="wspd_max").values[:, v]
+    w1 = sm3["inputs"].sel(channel="wspd_max").values[:, v]
+    assert 1.3 < np.median(w1[w0 > 1] / w0[w0 > 1]) < 1.7
+    assert np.isfinite(sm3["inputs"].values[:, :, v]).all()
+    spread_engine.run(wcfg, fid, factor=0.5)  # the physics forecast runs on the adjusted winds too
+
     # validation report: the processed fire has no problems
     from firespread import validate
 

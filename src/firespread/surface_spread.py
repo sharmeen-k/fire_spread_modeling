@@ -195,6 +195,11 @@ class SpreadInputs:
         ys = g.bounds[3] - (rows + 0.5) * g.res
         lon, lat = Transformer.from_crs(g.crs, "EPSG:4326", always_xy=True).transform(xs, ys)
         self.north = true_north_azimuth(lon, lat, g.crs)
+        self.wind_adjust = None
+        if cfg.windninja.enabled:
+            from .windninja import WindAdjust
+
+            self.wind_adjust = WindAdjust(cfg, fire_id, xs, ys)
 
         self.wx = io.read_cube(weather_path(cfg, fire_id))
         lcc = CRS.from_cf(io.HRRR_GRID_MAPPING)
@@ -236,7 +241,14 @@ class SpreadInputs:
             if i >= ds.sizes["time"] or pd.Timestamp(ds["time"].values[i]) != t:
                 raise KeyError(f"{t} is not an hour of the {name} cube")
         u, v = self._hrrr(self.wx, "u10", iw), self._hrrr(self.wx, "v10", iw)
-        wdir_true = np.mod(np.rad2deg(np.arctan2(-u, -v)), 360.0)
+        if self.wind_adjust is not None:  # WindNinja speed-up and deflection, in grid axes
+            from .windninja import to_grid_uv, uv_to_speed_from
+
+            ug, vg = self.wind_adjust.apply(t, *to_grid_uv(u, v, self.north))
+            wspd, wfrom_grid = uv_to_speed_from(ug, vg)
+        else:
+            wspd = np.hypot(u, v)
+            wfrom_grid = np.mod(np.mod(np.rad2deg(np.arctan2(-u, -v)), 360.0) + self.north, 360.0)
         return dict(
             fuel_model=self.fm,
             m1=self._hrrr(self.dead, "fm1", idd) / 100,
@@ -244,8 +256,8 @@ class SpreadInputs:
             m100=self._hrrr(self.dead, "fm100", idd) / 100,
             m_herb=self._hrrr(self.live, "lfm_herb", il) / 100,
             m_woody=self._hrrr(self.live, "lfm_woody", il) / 100,
-            wind_10m_ms=np.hypot(u, v),
-            wind_from_deg=np.mod(wdir_true + self.north, 360.0),
+            wind_10m_ms=wspd,
+            wind_from_deg=wfrom_grid,
             slope_deg=self.slope,
             aspect_deg=self.aspect,
             canopy_cover=self.cc,

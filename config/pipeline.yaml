@@ -95,6 +95,20 @@ physics:                     # physics-only spread (minimum travel time on Rothe
   calib_seed: 0
   calib_factors: [0.03, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1.0]
 
+windninja:                   # terrain-adjusted winds (WindNinja, gridded initialization from HRRR)
+  enabled: false              # true: Rothermel inputs + sample wind channels use WindNinja-adjusted winds
+  exe: 'C:\Program Files\WindNinja\WindNinja-4.0.0\bin\WindNinja_cli.exe'
+  mesh_m: 240                 # mesh resolution (m)
+  every_hours: 3              # one run every 3 h; other hours use the nearest run's speed-up/deflection
+  workers: 3                  # parallel WindNinja processes
+  threads: 2                  # threads per process
+  vegetation: brush           # chaparral
+  margin_m: 2000              # DEM margin beyond the sample window
+  input_res_m: 1500           # HRRR input grid cell size
+  min_speed: 1.0              # m/s; weaker HRRR winds are left unadjusted
+  ratio_clip: [0.25, 4.0]
+  timeout_s: 3600
+
 publish:
   auth: pro                  # "pro" = ArcGIS Pro's signed-in session (works with UCR SSO)
   portal_url: null           # used with auth: oauth

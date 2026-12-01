@@ -43,6 +43,10 @@ def _fire_steps(cfg, fire_ids, steps, args):
                 samples.run(cfg, fid)
             elif step == "physics":
                 spread_engine.run(cfg, fid)
+            elif step == "windninja":
+                from . import windninja
+
+                windninja.run(cfg, fid, max_times=args.max_times, workers=args.workers)
 
 
 def _train(cfg, args) -> None:
@@ -119,6 +123,9 @@ def build_parser() -> argparse.ArgumentParser:
     fire_parser("live-fuel-moisture", "daily live herbaceous/woody fuel moisture (NFDRS4 GSI, gridMET)")
     fire_parser("lfmc-check", "compare live fuel moisture with Globe-LFMC field samples (chamise)")
     fire_parser("build-samples", "ML training samples (360 m grid, one per perimeter step)")
+    p = fire_parser("windninja", "terrain-adjusted winds (WindNinja runs from HRRR; resumable)")
+    p.add_argument("--max-times", type=int, help="only the next N run times (timing test)")
+    p.add_argument("--workers", type=int, help="parallel WindNinja processes (default windninja.workers)")
     fire_parser("physics", "physics-only spread forecast per step (writes phys_prob into the samples)")
     p = sub.add_parser(
         "train", help="train ml / physics_features / hybrid x seeds on the local GPU (needs the ml extra)"

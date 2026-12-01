@@ -133,6 +133,21 @@ class PhysicsCfg(_Model):
     )
 
 
+class WindNinjaCfg(_Model):
+    enabled: bool = False  # use WindNinja-adjusted winds in Rothermel inputs and sample wind channels
+    exe: str = r"C:\Program Files\WindNinja\WindNinja-4.0.0\bin\WindNinja_cli.exe"
+    mesh_m: float = Field(default=240.0, gt=0)  # WindNinja mesh resolution (rounded to 30 m multiples)
+    every_hours: int = Field(default=3, ge=1)  # one run every n hours; hours between use the nearest run
+    workers: int = Field(default=3, ge=1)  # WindNinja processes in parallel
+    threads: int = Field(default=2, ge=1)  # threads per process
+    vegetation: Literal["grass", "brush", "trees"] = "brush"  # surface roughness (chaparral = brush)
+    margin_m: float = Field(default=2000.0, ge=0)  # DEM extends this far beyond the sample window
+    input_res_m: float = Field(default=1500.0, gt=0)  # cell size of the HRRR input speed/direction grids
+    min_speed: float = Field(default=1.0, ge=0)  # below this HRRR speed (m/s) no ratio is applied
+    ratio_clip: list[float] = Field(default_factory=lambda: [0.25, 4.0])  # speed-up ratio limits
+    timeout_s: int = Field(default=3600, ge=1)
+
+
 class PublishCfg(_Model):
     auth: str = "pro"
     portal_url: str | None = None
@@ -155,6 +170,7 @@ class Config(_Model):
     surface_spread: SurfaceSpreadCfg = Field(default_factory=SurfaceSpreadCfg)
     samples: SamplesCfg = Field(default_factory=SamplesCfg)
     physics: PhysicsCfg = Field(default_factory=PhysicsCfg)
+    windninja: WindNinjaCfg = Field(default_factory=WindNinjaCfg)
     publish: PublishCfg = Field(default_factory=PublishCfg)
 
     # set by load(); not part of the YAML
