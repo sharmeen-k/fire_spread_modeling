@@ -212,6 +212,40 @@ def test_fire_pipeline(catalog, web, fake_herbie, fake_nfdrs4):
     assert (cfg.outputs_dir / f"fire_{fid}_physics_steps.csv").exists()
     assert sm2.attrs["fireID"] == fid and sm2.attrs["phys_ros_factor"] == 0.5  # metadata kept
 
+    # ember spotting: only adds fire; the spot count is logged per step
+    scfg = cfg.model_copy(deep=True)
+    scfg.physics.spotting = True
+    sp = spread_engine.StepPhysics(scfg, fid)
+    hrs = pd.DatetimeIndex(sp.spread.dead["time"].values)
+    e = sp.ellipse(hrs[len(hrs) // 2])
+    assert e.spot_dist_m.shape == e.fwd.shape and (e.spot_dist_m >= 0).all() and e.receptive.dtype == bool
+    dfs = spread_engine.run(scfg, fid, factor=0.5, spot_frac=1.0)
+    sm_s = xr.open_zarr(S.out_path(cfg, fid), zarr_format=3, consolidated=False).load()
+    assert (np.nan_to_num(sm_s["phys_prob"].values) >= np.nan_to_num(sm2["phys_prob"].values) - 1e-6).all()
+    assert "spot_ignitions" in dfs and sm_s.attrs["phys_spot_frac"] == 1.0
+    # joint calibration of the ROS factor and the ember landing fraction (this fire as the training set)
+    import json
+
+    split_p = cfg.outputs_dir / "split.csv"
+    saved = split_p.read_text() if split_p.exists() else None
+    pd.DataFrame({"fireID": [fid], "split": ["train"]}).to_csv(split_p, index=False)
+    scfg.physics.calib_steps, scfg.physics.calib_factors, scfg.physics.calib_spot_fracs = (
+        0,
+        [0.3, 0.5],
+        [0.0, 1.0],
+    )
+    spread_engine.calibrate(scfg)
+    js = json.loads(spread_engine.calib_path(cfg).read_text())
+    assert "spot_frac" in js and len(pd.read_csv(cfg.outputs_dir / "physics_calibration.csv")) == 4
+    assert (
+        spread_engine.resolve_spot_frac(scfg) == js["spot_frac"] and spread_engine.resolve_spot_frac(cfg) == 0
+    )
+    if saved is None:
+        split_p.unlink()
+    else:
+        split_p.write_text(saved)
+    spread_engine.run(cfg, fid, factor=0.5)  # back to the no-spotting forecast for the checks below
+
     # WindNinja-adjusted winds (stand-in CLI: 1.5x speed-up, turned 20 degrees clockwise)
     from pathlib import Path
 

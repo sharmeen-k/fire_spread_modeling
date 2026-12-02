@@ -13,10 +13,17 @@ For each 12-hour perimeter step the fire is grown from the observed perimeter at
    convergence and only arrivals before the end of the hour are kept.
 4. Spread rates are multiplied by one calibration factor (`ros_factor`), the classic Rothermel/FARSITE
    rate-of-spread adjustment, fitted on training fires only (`calibrate-physics`).
+5. Optional ember spotting (`physics.spotting`): cells the fire reaches during an hour (and the active
+   perimeter at the step start) launch embers along the 20-ft wind. They land at `spot_frac` x Albini's
+   maximum spotting distance from a surface fire (flame length, 20-ft wind, downwind canopy height;
+   behave port in :mod:`firespread.spotting`) and start a spot fire there if the landing cell is
+   burnable and its firebrand ignition probability (Schroeder 1969: 1-h moisture, air temperature,
+   shading) is at least `spot_ignition_min`. Spot fires then spread like the main fire. `spot_frac` is
+   calibrated jointly with the ROS factor.
 
 Output: the fraction of each 360 m ML block burned at t_k+1 is written as `phys_prob` into the fire's
 samples.zarr (the hybrid's physics input), and per-step scores to outputs/fire_<id>_physics_steps.csv.
-Not modelled: spotting, suppression, crown fire.
+Not modelled: suppression, crown fire, torching-tree spotting, terrain effects on ember flight.
 """
 
 from __future__ import annotations
@@ -30,7 +37,7 @@ import pandas as pd
 import rasterio.features
 import xarray as xr
 
-from . import io, logs
+from . import io, logs, spotting
 from .config import Config
 from .perimeters import load_records
 from .samples import block_mean, out_path, sample_geometry
@@ -67,28 +74,112 @@ def travel_times(fwd, back, direction_deg, res_m, factor=1.0) -> np.ndarray:
     return out
 
 
-def arrival_times(burned0: np.ndarray, tt_hourly: list, minutes: list, max_iter: int = 500) -> np.ndarray:
-    """Minimum travel time with hourly-changing rates; arrival in minutes from the step start (inf = unburned)."""
+def _relax(T, tt, sl, t1, max_iter):
+    for _ in range(max_iter):
+        changed = False
+        for k, (tgt, src) in enumerate(sl):
+            ts = T[src]
+            cand = ts + tt[k][src]
+            cur = T[tgt]
+            upd = (ts < t1) & (cand < cur) & (cand < t1)
+            if upd.any():
+                cur[upd] = cand[upd]
+                changed = True
+        if not changed:
+            break
+
+
+def _edge(b: np.ndarray) -> np.ndarray:
+    """Burned cells with an unburned 8-neighbour (the active perimeter)."""
+    p = np.pad(~b, 1)
+    h, w = b.shape
+    near = np.zeros_like(b)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            near |= p[1 + dy : 1 + dy + h, 1 + dx : 1 + dx + w]
+    return b & near
+
+
+def arrival_times(
+    burned0: np.ndarray,
+    tt_hourly: list,
+    minutes: list,
+    spots: list | None = None,
+    delay: float = 0.0,
+    max_iter: int = 500,
+    max_rounds: int = 6,
+    stats: dict | None = None,
+) -> np.ndarray:
+    """Minimum travel time with hourly-changing rates; arrival in minutes from the step start (inf = unburned).
+
+    spots: per hour None or (dy, dx, receptive): integer ember landing offsets per source cell (0 = none)
+    and a boolean map of cells where a landing ember starts a spot fire. Sources are the cells reached
+    during that hour (plus the step's initial perimeter in the first hour); each launches once."""
     h, w = burned0.shape
     T = np.where(burned0, 0.0, np.inf)
     sl = [_slices(dy, dx, h, w) for dy, dx in OFFSETS]
+    launched = burned0 & ~_edge(burned0)  # the burned-out interior launches nothing
+    n_spot = 0
     t0 = 0.0
-    for tt, dur in zip(tt_hourly, minutes):
+    for i, (tt, dur) in enumerate(zip(tt_hourly, minutes)):
         t1 = t0 + dur
-        for _ in range(max_iter):
-            changed = False
-            for k, (tgt, src) in enumerate(sl):
-                ts = T[src]
-                cand = ts + tt[k][src]
-                cur = T[tgt]
-                upd = (ts < t1) & (cand < cur) & (cand < t1)
-                if upd.any():
-                    cur[upd] = cand[upd]
-                    changed = True
-            if not changed:
-                break
+        _relax(T, tt, sl, t1, max_iter)
+        sp = spots[i] if spots is not None else None
+        if sp is not None:
+            oy, ox, rec = sp
+            for _ in range(max_rounds):
+                src = (T >= t0) & (T < t1) & ~launched & ((oy != 0) | (ox != 0))
+                if not src.any():
+                    break
+                launched |= src
+                ys, xs = np.nonzero(src)
+                ly, lx = ys + oy[ys, xs], xs + ox[ys, xs]
+                ok = (ly >= 0) & (ly < h) & (lx >= 0) & (lx < w)
+                ys, xs, ly, lx = ys[ok], xs[ok], ly[ok], lx[ok]
+                ok = rec[ly, lx]
+                cand = T[ys[ok], xs[ok]] + delay
+                ly, lx = ly[ok], lx[ok]
+                new = cand < T[ly, lx]
+                if not new.any():
+                    break
+                n_spot += int(np.isinf(T[ly[new], lx[new]]).sum())
+                np.minimum.at(T, (ly[new], lx[new]), cand[new])
+                _relax(T, tt, sl, t1, max_iter)
         t0 = t1
+    if stats is not None:
+        stats["spot_ignitions"] = stats.get("spot_ignitions", 0) + n_spot
     return T
+
+
+SPOT_KEYS = (
+    "flame_length_m",
+    "wind_10m_ms",
+    "wind_from_deg",
+    "canopy_height_m",
+    "canopy_cover",
+    "m1",
+    "air_temp_c",
+)
+
+
+class Ellipse:
+    """Block-mean spread ellipse of one hour (+ ember spotting fields when spotting is on)."""
+
+    def __init__(self, fwd, back, direction):
+        self.fwd, self.back, self.direction = fwd, back, direction
+        self.spot_dist_m = self.spot_to_deg = self.receptive = None
+
+    def __iter__(self):  # (fwd, back, direction) unpacking, as before spotting existed
+        return iter((self.fwd, self.back, self.direction))
+
+    def spot_offsets(self, frac: float, res_m: float):
+        """(dy, dx, receptive) ember landing offsets in engine cells at frac x the maximum distance."""
+        if self.spot_dist_m is None or frac <= 0:
+            return None
+        d = frac * self.spot_dist_m / res_m
+        a = np.deg2rad(self.spot_to_deg)
+        oy, ox = np.rint(-d * np.cos(a)).astype(int), np.rint(d * np.sin(a)).astype(int)
+        return oy, ox, self.receptive
 
 
 class StepPhysics:
@@ -113,14 +204,39 @@ class StepPhysics:
         sampled[st // 2 : self.g.hh : st, st // 2 : self.g.ww : st] = True
         self.n = sampled.reshape(self.ny, self.eb, self.nx, self.eb).sum((1, 3)).ravel().astype(float)
 
-    def ellipse(self, t):
-        f = self.spread.fire(t, keys=KEYS)
+    def ellipse(self, t) -> Ellipse:
+        pc = self.cfg.physics
+        f = self.spread.fire(t, keys=KEYS + (SPOT_KEYS if pc.spotting else ()))
         n = np.maximum(self.n, 1)
-        agg = lambda v: (np.bincount(self.bid, v, self.ny * self.nx) / n).reshape(self.ny, self.nx)  # noqa: E731
+        size = self.ny * self.nx
+        agg = lambda v: (np.bincount(self.bid, v, size) / n).reshape(self.ny, self.nx)  # noqa: E731
         d = np.deg2rad(f["direction"])
         fwd, back = agg(f["ros_m_min"]), agg(f["backing_m_min"])
         vx, vy = agg(f["ros_m_min"] * np.sin(d)), agg(f["ros_m_min"] * np.cos(d))
-        return fwd, back, np.rad2deg(np.arctan2(vx, vy)) % 360
+        e = Ellipse(fwd, back, np.rad2deg(np.arctan2(vx, vy)) % 360)
+        if pc.spotting:
+            nb = np.bincount(self.bid, minlength=size).astype(float)
+            mean_b = lambda v: (  # noqa: E731
+                np.bincount(self.bid, np.nan_to_num(v), size) / np.maximum(nb, 1)
+            ).reshape(self.ny, self.nx)
+            wf = np.deg2rad(f["wind_from_deg"])
+            wu = mean_b(-f["wind_10m_ms"] * np.sin(wf))  # wind blowing towards (grid axes)
+            wv = mean_b(-f["wind_10m_ms"] * np.cos(wf))
+            dist = spotting.surface_spotting_si(
+                mean_b(f["flame_length_m"]),
+                np.hypot(wu, wv),
+                mean_b(f["canopy_height_m"]),
+                mean_b(f["canopy_cover"]),
+            )
+            p_ig = spotting.firebrand_ignition_probability(
+                mean_b(f["m1"]),
+                mean_b(f["air_temp_c"]) * 9 / 5 + 32,
+                np.clip(mean_b(f["canopy_cover"]), 0, 1),
+            )
+            e.spot_dist_m = np.where(nb.reshape(self.ny, self.nx) > 0, dist, 0.0)
+            e.spot_to_deg = np.rad2deg(np.arctan2(wu, wv)) % 360
+            e.receptive = (p_ig >= pc.spot_ignition_min) & (fwd > 0)
+        return e
 
     def burned(self, geom) -> np.ndarray:
         m = rasterio.features.rasterize(
@@ -140,9 +256,13 @@ def step_hours(sp: StepPhysics, ta, tb, every: int):
     return h
 
 
-def forecast_step(sp: StepPhysics, burned0, ellipses, minutes, factor) -> np.ndarray:
-    tts = [travel_times(f, b, d, sp.res, factor) for f, b, d in ellipses]
-    return arrival_times(burned0, tts, minutes) < sum(minutes)
+def forecast_step(
+    sp: StepPhysics, burned0, ellipses, minutes, factor, spot_frac=0.0, stats=None
+) -> np.ndarray:
+    tts = [travel_times(e.fwd, e.back, e.direction, sp.res, factor) for e in ellipses]
+    spots = [e.spot_offsets(spot_frac, sp.res) for e in ellipses] if spot_frac > 0 else None
+    T = arrival_times(burned0, tts, minutes, spots, delay=sp.cfg.physics.spot_delay_min, stats=stats)
+    return T < sum(minutes)
 
 
 def _minutes(hours, ta, tb, every):
@@ -151,12 +271,15 @@ def _minutes(hours, ta, tb, every):
     return [max((edges[i + 1] - edges[i]).total_seconds() / 60, 0.0) for i in range(len(hours))]
 
 
-def run(cfg: Config, fire_id: int, factor: float | None = None) -> pd.DataFrame:
+def run(
+    cfg: Config, fire_id: int, factor: float | None = None, spot_frac: float | None = None
+) -> pd.DataFrame:
     """Physics forecast for every step of one fire; writes phys_prob into the fire's samples.zarr."""
     from .ml import step_metrics
 
     log_ = logs.setup(cfg.outputs_dir / "logs", "physics", fire_id)
     factor = resolve_factor(cfg) if factor is None else factor
+    spot_frac = resolve_spot_frac(cfg) if spot_frac is None else spot_frac
     sp = StepPhysics(cfg, fire_id)
     recs, t_obs = _steps(cfg, fire_id, sp.grid)
     path = out_path(cfg, fire_id)
@@ -171,20 +294,31 @@ def run(cfg: Config, fire_id: int, factor: float | None = None) -> pd.DataFrame:
         ta, tb = t_obs[k], t_obs[k + 1]
         hrs = step_hours(sp, ta, tb, cfg.physics.hours_every)
         b0 = sp.burned(recs.geometry.iloc[k])
+        stats = {}
         if len(hrs):
             ell = [sp.ellipse(t) for t in hrs]
-            b1 = forecast_step(sp, b0, ell, _minutes(hrs, ta, tb, cfg.physics.hours_every), factor)
+            b1 = forecast_step(
+                sp, b0, ell, _minutes(hrs, ta, tb, cfg.physics.hours_every), factor, spot_frac, stats
+            )
         else:
             b1 = b0
         p = block_mean(b1.astype(float), cfg.samples.block // sp.eb)
         prob[k] = np.maximum(p, np.nan_to_num(bt360[k]))
         rows.append(
-            dict(fire=fire_id, step=k, **step_metrics(prob[k], np.nan_to_num(bt360[k]), y360[k], valid))
+            dict(
+                fire=fire_id,
+                step=k,
+                spot_ignitions=stats.get("spot_ignitions", 0),
+                **step_metrics(prob[k], np.nan_to_num(bt360[k]), y360[k], valid),
+            )
         )
-        log_.info("  step %d/%d: %d h, %.0f s elapsed", k + 1, n, len(hrs), time.time() - t0)
+        log_.info(
+            "  step %d/%d: %d h, %d spot fires, %.0f s elapsed",
+            k + 1, n, len(hrs), stats.get("spot_ignitions", 0), time.time() - t0,
+        )  # fmt: skip
     prob[:, ~valid] = np.nan
     attrs = dict(sm.attrs)  # appending a variable must not drop the shard's metadata (fireID, crs, ...)
-    attrs.update(phys_ros_factor=factor, phys_engine_m=sp.res)
+    attrs.update(phys_ros_factor=factor, phys_spot_frac=spot_frac, phys_engine_m=sp.res)
     xr.Dataset({"phys_prob": (("sample", "y", "x"), prob)}, attrs=attrs).to_zarr(
         path, mode="a", zarr_format=3, consolidated=False
     )
@@ -192,9 +326,10 @@ def run(cfg: Config, fire_id: int, factor: float | None = None) -> pd.DataFrame:
     io.write_table(df, cfg.outputs_dir / f"fire_{fire_id}_physics_steps.csv")
     g = df[df["new_obs"] > 0]
     log_.info(
-        "Fire %d physics (ROS factor %.3g): IoU %.3f, new-burn IoU (pooled) %.3f, %.0f s",
+        "Fire %d physics (ROS factor %.3g, spot fraction %.3g): IoU %.3f, new-burn IoU (pooled) %.3f, %.0f s",
         fire_id,
         factor,
+        spot_frac,
         df["iou"].mean(),
         g["tp_new"].sum() / max(g["union_new"].sum(), 1),
         time.time() - t0,
@@ -219,6 +354,23 @@ def resolve_factor(cfg: Config) -> float:
     return float(json.loads(p.read_text())["ros_factor"])
 
 
+def resolve_spot_frac(cfg: Config) -> float:
+    """Ember landing fraction: 0 without spotting, else the configured or calibrated value."""
+    pc = cfg.physics
+    if not pc.spotting:
+        return 0.0
+    if pc.spot_frac != "auto":
+        return float(pc.spot_frac)
+    p = calib_path(cfg)
+    js = json.loads(p.read_text()) if p.exists() else {}
+    if "spot_frac" not in js:
+        raise RuntimeError(
+            "physics.spotting is on with spot_frac 'auto' but the calibration has no spot_frac: "
+            "run `firespread calibrate-physics` with spotting on"
+        )
+    return float(js["spot_frac"])
+
+
 def calibrate(cfg: Config) -> float:
     """Pick the ROS adjustment factor that maximises the pooled new-burn IoU on sampled training steps."""
     from .ml import step_metrics, summarize
@@ -236,14 +388,17 @@ def calibrate(cfg: Config) -> float:
             cand += [(fid, k) for k in range(n)]
     n_pick = len(cand) if pc.calib_steps <= 0 else min(pc.calib_steps, len(cand))
     pick = [cand[i] for i in sorted(rng.choice(len(cand), n_pick, replace=False))]
+    fracs = pc.calib_spot_fracs if pc.spotting else [0.0]
+    combos = [(f, s) for f in pc.calib_factors for s in fracs]
     log_.info(
-        "Calibrating on %d of %d training steps from %d fires; factors %s",
+        "Calibrating on %d of %d training steps from %d fires; factors %s; spot fractions %s",
         len(pick),
         len(cand),
         len({f for f, _ in pick}),
         pc.calib_factors,
+        fracs,
     )
-    rows = {f: [] for f in pc.calib_factors}
+    rows = {c: [] for c in combos}
     t0 = time.time()
     for fid in sorted({f for f, _ in pick}):
         sp = StepPhysics(cfg, fid)
@@ -262,21 +417,28 @@ def calibrate(cfg: Config) -> float:
             b0 = sp.burned(recs.geometry.iloc[k])
             ell = [sp.ellipse(t) for t in hrs]  # Rothermel once, reused for every factor
             mins = _minutes(hrs, ta, tb, pc.hours_every)
-            for f in pc.calib_factors:
-                b1 = forecast_step(sp, b0, ell, mins, f)
+            for f, sf in combos:
+                b1 = forecast_step(sp, b0, ell, mins, f, sf)
                 p = block_mean(b1.astype(float), cfg.samples.block // sp.eb)
                 p = np.maximum(p, np.nan_to_num(bt360[k]))
-                rows[f].append(
+                rows[(f, sf)].append(
                     dict(fire=fid, step=k, **step_metrics(p, np.nan_to_num(bt360[k]), y360[k], valid))
                 )
         log_.info("  fire %d done, %.0f s", fid, time.time() - t0)
-    table = pd.DataFrame([dict(ros_factor=f, **summarize(pd.DataFrame(r))) for f, r in rows.items()])
-    best = float(table.loc[table["iou_new_pooled"].idxmax(), "ros_factor"])
+    table = pd.DataFrame(
+        [dict(ros_factor=f, spot_frac=sf, **summarize(pd.DataFrame(r))) for (f, sf), r in rows.items()]
+    )
+    if not pc.spotting:
+        table = table.drop(columns="spot_frac")
+    i_best = table["iou_new_pooled"].idxmax()
+    best = float(table.loc[i_best, "ros_factor"])
+    best_spot = float(table.loc[i_best, "spot_frac"]) if pc.spotting else None
     io.write_table(table, cfg.outputs_dir / "physics_calibration.csv")
     calib_path(cfg).write_text(
         json.dumps(
             {
                 "ros_factor": best,
+                **({"spot_frac": best_spot} if pc.spotting else {}),
                 "steps": len(pick),
                 "fires": len({f for f, _ in pick}),
                 "criterion": "pooled new-burn IoU on training steps",
@@ -288,6 +450,7 @@ def calibrate(cfg: Config) -> float:
     rep("Physics calibration (rate-of-spread adjustment factor, training fires only)")
     rep("=" * 60)
     rep.block(table.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
-    rep(f"\nChosen factor: {best} (written to {calib_path(cfg).name})")
+    chosen = f"{best}" + (f", spot fraction {best_spot}" if pc.spotting else "")
+    rep(f"\nChosen factor: {chosen} (written to {calib_path(cfg).name})")
     rep.save(cfg.outputs_dir / "physics_calibration_summary.txt")
     return best

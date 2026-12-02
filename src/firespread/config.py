@@ -131,6 +131,12 @@ class PhysicsCfg(_Model):
     calib_factors: list[float] = Field(
         default_factory=lambda: [0.03, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1.0]
     )
+    # ember spotting (Albini surface-fire spotting distance, Schroeder ignition probability)
+    spotting: bool = False
+    spot_frac: float | Literal["auto"] = "auto"  # landing distance / Albini maximum; "auto" = calibrated
+    calib_spot_fracs: list[float] = Field(default_factory=lambda: [0.0, 0.25, 0.5, 1.0])
+    spot_ignition_min: float = Field(default=0.5, ge=0, le=1)  # firebrand ignition probability needed
+    spot_delay_min: float = Field(default=0.0, ge=0)  # minutes from ember launch to spot fire growth
 
 
 class WindNinjaCfg(_Model):

@@ -42,6 +42,8 @@ def _fire_steps(cfg, fire_ids, steps, args):
             elif step == "build-samples":
                 samples.run(cfg, fid)
             elif step == "physics":
+                if getattr(args, "spotting", False):
+                    cfg.physics.spotting = True
                 spread_engine.run(cfg, fid)
             elif step == "windninja":
                 from . import windninja
@@ -126,7 +128,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = fire_parser("windninja", "terrain-adjusted winds (WindNinja runs from HRRR; resumable)")
     p.add_argument("--max-times", type=int, help="only the next N run times (timing test)")
     p.add_argument("--workers", type=int, help="parallel WindNinja processes (default windninja.workers)")
-    fire_parser("physics", "physics-only spread forecast per step (writes phys_prob into the samples)")
+    p = fire_parser("physics", "physics-only spread forecast per step (writes phys_prob into the samples)")
+    p.add_argument("--spotting", action="store_true", help="ember spotting on (overrides physics.spotting)")
     p = sub.add_parser(
         "train", help="train ml / physics_features / hybrid x seeds on the local GPU (needs the ml extra)"
     )
@@ -150,6 +153,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--steps", type=int, help="training steps to sample (0 = all); default physics.calib_steps"
     )
+    p.add_argument("--spotting", action="store_true", help="ember spotting on (overrides physics.spotting)")
+    p.add_argument(
+        "--factors", type=float, nargs="+", help="ROS factors to try (default physics.calib_factors)"
+    )
+    p.add_argument("--spot-fracs", type=float, nargs="+", help="spot fractions to try with --spotting")
     fire_parser("surface-spread", "Rothermel spread per perimeter step + check against observed advance")
     p = fire_parser(
         "run-fire", "stack -> weather -> stations -> fuel-moisture -> live-fuel-moisture -> surface-spread"
@@ -191,6 +199,12 @@ def main(argv: list[str] | None = None) -> int:
 
             if args.steps is not None:
                 cfg.physics.calib_steps = args.steps
+            if args.spotting:
+                cfg.physics.spotting = True
+            if args.factors:
+                cfg.physics.calib_factors = args.factors
+            if args.spot_fracs:
+                cfg.physics.calib_spot_fracs = args.spot_fracs
             spread_engine.calibrate(cfg)
         elif args.cmd == "validate":
             from . import validate

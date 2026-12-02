@@ -229,6 +229,7 @@ class SpreadInputs:
         self._cache.clear()
         iw = int(np.searchsorted(self.wx["time"].values, np.datetime64(t)))
         idd = int(np.searchsorted(self.dead["time"].values, np.datetime64(t)))
+        self._iw = iw
         day = gridmet.local_day([t])[0]
         il = int(
             np.clip(
@@ -268,16 +269,24 @@ class SpreadInputs:
     def fire(
         self, t, chunk: int = 250_000, keys=("ros_m_min", "direction", "fireline_intensity_kw_m")
     ) -> dict:
-        """Rothermel outputs at hour t for the computed cells (spread direction in grid azimuth)."""
+        """Rothermel outputs at hour t for the computed cells (spread direction in grid azimuth).
+
+        `keys` may also name Rothermel inputs (e.g. m1, wind_10m_ms, wind_from_deg, canopy_cover) and
+        air_temp_c (HRRR 2 m temperature), which are returned as given to the model."""
         x = self.at(t)
         n = len(self.fm)
-        out = {k: np.empty(n, "float32") for k in keys}
-        for a in range(0, n, chunk):
-            s = slice(a, a + chunk)
-            f = rothermel.surface_fire_si(**{k: v[s] for k, v in x.items()}, wind_limit=self.wind_limit)
-            for k in keys:
-                out[k][s] = f[k]
-        return out
+        extra = {k: np.broadcast_to(np.asarray(x[k], "float32"), (n,)).copy() for k in keys if k in x}
+        if "air_temp_c" in keys:
+            extra["air_temp_c"] = self._hrrr(self.wx, "t2m", self._iw).astype("float32")
+        model_keys = [k for k in keys if k not in extra]
+        out = {k: np.empty(n, "float32") for k in model_keys}
+        if model_keys:
+            for a in range(0, n, chunk):
+                s = slice(a, a + chunk)
+                f = rothermel.surface_fire_si(**{k: v[s] for k, v in x.items()}, wind_limit=self.wind_limit)
+                for k in model_keys:
+                    out[k][s] = f[k]
+        return {**out, **extra}
 
     def to_window(self, values, fill_value=np.nan) -> np.ndarray:
         a = np.full(self.shape, fill_value, dtype="float32")
