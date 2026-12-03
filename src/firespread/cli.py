@@ -44,7 +44,7 @@ def _fire_steps(cfg, fire_ids, steps, args):
             elif step == "physics":
                 if getattr(args, "spotting", False):
                     cfg.physics.spotting = True
-                spread_engine.run(cfg, fid)
+                spread_engine.run(cfg, fid, factor_stack=getattr(args, "factor_stack", False))
             elif step == "windninja":
                 from . import windninja
 
@@ -64,7 +64,7 @@ def _train(cfg, args) -> None:
     counts = {s: sum(f.split == s for f in fires) for s in ("train", "val", "test")}
     log_.info("Loaded %s fires from %s; phys_prob: %s", counts, sample_dir, ml.PHYS_PROB in fires[0].channels)
     if args.summary_only:
-        modes = [m for m in args.modes if m != "hybrid" or ml.PHYS_PROB in fires[0].channels]
+        modes = [m for m in args.modes if not m.startswith("hybrid") or ml.PHYS_PROB in fires[0].channels]
         results = {}
         for m in modes:
             for s in args.seeds:
@@ -130,8 +130,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--workers", type=int, help="parallel WindNinja processes (default windninja.workers)")
     p = fire_parser("physics", "physics-only spread forecast per step (writes phys_prob into the samples)")
     p.add_argument("--spotting", action="store_true", help="ember spotting on (overrides physics.spotting)")
+    p.add_argument(
+        "--factor-stack",
+        action="store_true",
+        help="also write phys_stack: forecasts at every physics.stack_factors value (for hybrid_fuel)",
+    )
     p = sub.add_parser(
-        "train", help="train ml / physics_features / hybrid x seeds on the local GPU (needs the ml extra)"
+        "train",
+        help="train ml / physics_features / hybrid / hybrid_fuel x seeds on the local GPU (needs the ml extra)",
     )
     p.add_argument("--run", default="run_02", help="results go to outputs/training/<run>/")
     p.add_argument("--modes", nargs="+", default=["ml", "physics_features", "hybrid"])

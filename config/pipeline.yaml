@@ -99,6 +99,7 @@ physics:                     # physics-only spread (minimum travel time on Rothe
   calib_spot_fracs: [0.0, 0.25, 0.5, 1.0]   # calibrated jointly with calib_factors when spotting is on
   spot_ignition_min: 0.5      # spot fire starts where firebrand ignition probability >= this
   spot_delay_min: 0           # minutes from ember launch to spot fire growth
+  stack_factors: [0.05, 0.1, 0.15, 0.2, 0.3, 0.5]   # `physics --factor-stack`: forecasts at these factors (hybrid_fuel)
 
 windninja:                   # terrain-adjusted winds (WindNinja, gridded initialization from HRRR)
   enabled: false              # true: Rothermel inputs + sample wind channels use WindNinja-adjusted winds

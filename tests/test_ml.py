@@ -8,10 +8,16 @@ torch = pytest.importorskip("torch")
 from firespread import ml  # noqa: E402
 from firespread.channels import CHANNELS  # noqa: E402
 
+STACK = (0.1, 0.2, 0.4)
 
-def synthetic_fires(n_fires=4, S=3, H=24, W=28, phys=False, seed=0):
+
+def synthetic_fires(n_fires=4, S=3, H=24, W=28, phys=False, seed=0, stack=False):
+    """Growing circles. phys: phys_prob = truth. stack: phys_stack channels too, where factor 0.2 is the
+    truth, 0.1 no growth and 0.4 one ring too far; blocks are grass (GR) on the left, shrub (SH) on the right."""
     rng = np.random.default_rng(seed)
+    phys = phys or stack
     chans = list(CHANNELS) + ([ml.PHYS_PROB] if phys else [])
+    chans += [ml.stack_channel(f) for f in STACK] if stack else []
     fires = []
     for i in range(n_fires):
         x = rng.normal(size=(S, len(chans), H, W)).astype("float32")
@@ -24,6 +30,14 @@ def synthetic_fires(n_fires=4, S=3, H=24, W=28, phys=False, seed=0):
             y[s] = ((yy - H / 2) ** 2 + (xx - W / 2 - 1) ** 2 <= (r0 + 2) ** 2) | (bt > 0)
             if phys:
                 x[s, chans.index(ml.PHYS_PROB)] = y[s]
+            if stack:
+                for g in ml.FUEL_GROUPS:
+                    x[s, chans.index(f"fuel_{g}")] = 0
+                x[s, chans.index("fuel_GR"), :, : W // 2] = 1
+                x[s, chans.index("fuel_SH"), :, W // 2 :] = 1
+                far = ((yy - H / 2) ** 2 + (xx - W / 2 - 1) ** 2 <= (r0 + 3) ** 2) | (bt > 0)
+                for f, v in zip(STACK, (bt, y[s], far)):
+                    x[s, chans.index(ml.stack_channel(f))] = v
         split = ["train", "train", "val", "test"][i % 4]
         fires.append(ml.Fire(1000 + i, split, x, y, np.ones((H, W), bool), chans))
     return fires
@@ -81,6 +95,70 @@ def test_hybrid_starts_at_the_physics_forecast():
     assert ml.summarize(rows)["iou_new_pooled"] == pytest.approx(1.0)  # physics = truth here
 
 
+def test_mode_channels_keep_the_stack_out_of_the_other_modes():
+    chans = synthetic_fires(n_fires=1, stack=True)[0].channels
+    for m in ("ml", "physics_features", "hybrid"):
+        assert not any(ml.is_stack(c) for c in ml.mode_channels(m, chans))
+    hf = ml.mode_channels("hybrid_fuel", chans)
+    assert [c for c in hf if ml.is_stack(c)] == [ml.stack_channel(f) for f in STACK]
+    assert ml.mode_channels("hybrid", chans) == [c for c in hf if not ml.is_stack(c)]
+    with pytest.raises(ValueError):
+        ml.mode_channels("hybrid_fuel", synthetic_fires(n_fires=1, phys=True)[0].channels)
+
+
+def test_hybrid_fuel_starts_at_the_physics_forecast():
+    fires = synthetic_fires(stack=True)
+    chans = ml.mode_channels("hybrid_fuel", fires[0].channels)
+    norm = ml.Normalizer.fit(fires, chans)
+    model = ml.FireModel(chans, "hybrid_fuel", factor_init=0.2, base=8)
+    rows = ml.evaluate(model, fires, [norm.apply(f) for f in fires], "cpu", "val")
+    assert ml.summarize(rows)["iou_new_pooled"] == pytest.approx(1.0)  # factor 0.2 = truth here
+
+
+def test_physics_prob_interpolates_per_fuel_group():
+    import math
+
+    f = synthetic_fires(n_fires=1, stack=True)[0]
+    chans = ml.mode_channels("hybrid_fuel", f.channels)
+    norm = ml.Normalizer.fit([f.__class__(**{**f.__dict__, "split": "train"})], chans)
+    x = norm.apply(f)
+    model = ml.FireModel(chans, "hybrid_fuel", factor_init=0.2, base=8)
+    lf = dict(zip(ml.BURNABLE_GROUPS, model.log_factor.detach().numpy()))
+    lf["GR"] = math.log(0.1)
+    lf["SH"] = (math.log(0.2) + math.log(0.4)) / 2  # halfway between two stack levels (in log factor)
+    with torch.no_grad():
+        model.log_factor.copy_(torch.tensor([lf[g] for g in ml.BURNABLE_GROUPS]))
+        pp = model.physics_prob(torch.from_numpy(x)).numpy()[:, 0]
+    W = f.valid.shape[1]
+    st = {v: f.x[:, f.channels.index(ml.stack_channel(v))] for v in STACK}
+    assert np.allclose(pp[:, :, : W // 2], st[0.1][:, :, : W // 2], atol=1e-6)
+    assert np.allclose(pp[:, :, W // 2 :], (st[0.2] + st[0.4])[:, :, W // 2 :] / 2, atol=1e-6)
+    x[:, [chans.index(f"fuel_{g}") for g in ml.FUEL_GROUPS]] = 0  # no burnable fuel: the starting factor
+    with torch.no_grad():
+        pp0 = model.physics_prob(torch.from_numpy(x)).numpy()[:, 0]
+    assert np.allclose(pp0, st[0.2], atol=1e-6)
+
+
+def test_hybrid_fuel_learns_factors_and_reports_them(tmp_path):
+    from firespread import spatial_eval as se
+
+    fires = synthetic_fires(stack=True)
+    kw = dict(epochs=2, batch=4, tile=16, samples_per_epoch=16, base=8, factor_init=0.3, factor_lr=0.05)
+    res = ml.run_experiments(fires, tmp_path, ["hybrid", "hybrid_fuel"], [1], log=lambda *_: None, **kw)
+    r = res["hybrid_fuel_s1"]
+    assert set(r["fuel_factors"]) == set(ml.BURNABLE_GROUPS)
+    assert r["fuel_factors"]["GR"] != pytest.approx(0.3)  # moved (grass blocks exist in the training tiles)
+    assert {"test_physics_fuel", "val_physics_fuel"} <= set(r)
+    table = ml.summarize_runs(res, fires, tmp_path)
+    assert ("test", "physics per-fuel") in table.index and (tmp_path / "fuel_factors.csv").exists()
+    sp = se.run(fires, tmp_path, device="cpu", log=lambda *_: None)
+    for m in ("hybrid", "hybrid_fuel", "physics per-fuel"):
+        assert ("test", m) in sp.index
+    assert "hybrid_fuel_s1" not in ml.run_experiments(
+        synthetic_fires(phys=True), tmp_path / "b", ["hybrid_fuel"], [1], log=lambda *_: None, **kw
+    )
+
+
 def test_threshold_calibration_picks_the_best_cut():
     f = synthetic_fires(n_fires=1)[0]
     bt = f.x[:, f.channels.index("burned_t")]
@@ -132,7 +210,37 @@ def test_load_shards_drops_partial_phys_prob(tmp_path):
         )
         if i == 0:
             ds[ml.PHYS_PROB] = (("sample", "y", "x"), np.ones((S, H, W), "float32"))
+            ds[ml.PHYS_STACK] = (("sample", "ros_factor", "y", "x"), np.ones((S, 2, H, W), "float32"))
+            ds = ds.assign_coords(ros_factor=[0.1, 0.2])
         ds.to_zarr(tmp_path / f"{fid}.zarr", zarr_format=3, consolidated=False)
     pd.DataFrame({"fireID": [1, 2], "split": ["train", "val"]}).to_csv(tmp_path / "split.csv", index=False)
     fires = ml.load_shards(tmp_path, tmp_path / "split.csv")
     assert all(ml.PHYS_PROB not in f.channels and f.x.shape[1] == len(CHANNELS) for f in fires)
+
+
+def test_load_shards_reads_phys_stack(tmp_path):
+    import pandas as pd
+    import xarray as xr
+
+    S, H, W = 2, 5, 6
+    for fid in (1, 2):
+        ds = xr.Dataset(
+            {
+                "inputs": (("sample", "channel", "y", "x"), np.zeros((S, len(CHANNELS), H, W), "float32")),
+                "target": (("sample", "y", "x"), np.zeros((S, H, W), "float32")),
+                "valid": (("y", "x"), np.ones((H, W), bool)),
+                "t_start": (("sample",), np.arange(S)),
+                ml.PHYS_PROB: (("sample", "y", "x"), np.ones((S, H, W), "float32")),
+                ml.PHYS_STACK: (
+                    ("sample", "ros_factor", "y", "x"),
+                    np.stack([np.full((S, H, W), v, "float32") for v in (0.1, 0.2)], 1),
+                ),
+            },
+            coords={"channel": list(CHANNELS), "ros_factor": [0.05, 0.2]},
+            attrs={"fireID": fid},
+        )
+        ds.to_zarr(tmp_path / f"{fid}.zarr", zarr_format=3, consolidated=False)
+    pd.DataFrame({"fireID": [1, 2], "split": ["train", "val"]}).to_csv(tmp_path / "split.csv", index=False)
+    f = ml.load_shards(tmp_path, tmp_path / "split.csv")[0]
+    assert f.channels[-2:] == ["phys_f0.05", "phys_f0.2"] and f.x.shape[1] == len(CHANNELS) + 3
+    assert np.allclose(f.x[:, -1], 0.2)

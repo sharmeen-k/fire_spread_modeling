@@ -146,8 +146,11 @@ def run(fires, run_dir, device=None, log=print) -> pd.DataFrame:
         res_path = ck_path.parent / f"{mode}_results.json"
         if not res_path.exists():
             continue
-        if mode == "hybrid" and ml.PHYS_PROB not in fires[0].channels:
+        if mode.startswith("hybrid") and ml.PHYS_PROB not in fires[0].channels:
             log(f"skipping {tag}: no phys_prob in the samples")
+            continue
+        if mode == "hybrid_fuel" and not any(ml.is_stack(c) for c in fires[0].channels):
+            log(f"skipping {tag}: no phys_stack in the samples")
             continue
         thr = float(json.loads(res_path.read_text()).get("threshold", 0.5))
         ck = torch.load(ck_path, map_location=device, weights_only=False)
@@ -158,10 +161,18 @@ def run(fires, run_dir, device=None, log=print) -> pd.DataFrame:
         for split in ("val", "test"):
             for f in fires:
                 if f.split == split:
-                    p = ml.predict_fire(model, f, norm.apply(f), device)
+                    xf = norm.apply(f)
+                    p = ml.predict_fire(model, f, xf, device)
                     rows += [
                         dict(model=mode, seed=int(seed), split=split, **r) for r in score_steps(f, p, thr)
                     ]
+                    if model.fuel:  # its physics alone, at the learned per-fuel factors (threshold 0.5)
+                        with torch.no_grad():
+                            pp = model.physics_prob(torch.from_numpy(xf).to(device)).float().cpu().numpy()
+                        rows += [
+                            dict(model="physics per-fuel", seed=int(seed), split=split, **r)
+                            for r in score_steps(f, pp[:, 0], 0.5)
+                        ]
         log(f"scored {tag} (threshold {thr:.2f})")
     steps = pd.DataFrame(rows)
     steps.to_csv(run_dir / "spatial_steps.csv", index=False)

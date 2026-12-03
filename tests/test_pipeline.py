@@ -246,6 +246,18 @@ def test_fire_pipeline(catalog, web, fake_herbie, fake_nfdrs4):
         split_p.write_text(saved)
     spread_engine.run(cfg, fid, factor=0.5)  # back to the no-spotting forecast for the checks below
 
+    # forecasts at several uniform factors (for hybrid_fuel): same phys_prob, more spread with more factor
+    stcfg = cfg.model_copy(deep=True)
+    stcfg.physics.stack_factors = [0.5, 0.1, 1.0]
+    spread_engine.run(stcfg, fid, factor=0.5, factor_stack=True)
+    sm_st = xr.open_zarr(S.out_path(cfg, fid), zarr_format=3, consolidated=False).load()
+    stk = sm_st["phys_stack"]
+    assert list(stk["ros_factor"].values) == [0.1, 0.5, 1.0]
+    assert np.allclose(stk.sel(ros_factor=0.5).values[:, v], sm_st["phys_prob"].values[:, v])
+    assert np.allclose(sm_st["phys_prob"].values[:, v], sm2["phys_prob"].values[:, v])  # unchanged
+    s = np.nan_to_num(stk.values[:, :, v])
+    assert (np.diff(s, axis=1) >= -1e-6).all() and (s[:, 2] > s[:, 0] + 1e-6).any()
+
     # WindNinja-adjusted winds (stand-in CLI: 1.5x speed-up, turned 20 degrees clockwise)
     from pathlib import Path
 

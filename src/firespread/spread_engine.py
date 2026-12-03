@@ -23,6 +23,9 @@ For each 12-hour perimeter step the fire is grown from the observed perimeter at
 
 Output: the fraction of each 360 m ML block burned at t_k+1 is written as `phys_prob` into the fire's
 samples.zarr (the hybrid's physics input), and per-step scores to outputs/fire_<id>_physics_steps.csv.
+With `factor_stack` the same forecast is also made at every `physics.stack_factors` value and written as
+`phys_stack` (sample, ros_factor, y, x); the `hybrid_fuel` model interpolates in it to learn one ROS
+factor per fuel group (Rothermel ellipses are computed once per hour and reused for every factor).
 Not modelled: suppression, crown fire, torching-tree spotting, terrain effects on ember flight.
 """
 
@@ -272,9 +275,14 @@ def _minutes(hours, ta, tb, every):
 
 
 def run(
-    cfg: Config, fire_id: int, factor: float | None = None, spot_frac: float | None = None
+    cfg: Config,
+    fire_id: int,
+    factor: float | None = None,
+    spot_frac: float | None = None,
+    factor_stack: bool = False,
 ) -> pd.DataFrame:
-    """Physics forecast for every step of one fire; writes phys_prob into the fire's samples.zarr."""
+    """Physics forecast for every step of one fire; writes phys_prob into the fire's samples.zarr
+    (and, with factor_stack, phys_stack: the forecast at every physics.stack_factors value)."""
     from .ml import step_metrics
 
     log_ = logs.setup(cfg.outputs_dir / "logs", "physics", fire_id)
@@ -289,21 +297,30 @@ def run(
     valid = sm["valid"].values
     n = len(recs) - 1
     prob = np.zeros((n, sp.g.nby, sp.g.nbx), "float32")
+    stack_f = sorted(cfg.physics.stack_factors) if factor_stack else []
+    stack = np.zeros((n, len(stack_f), sp.g.nby, sp.g.nbx), "float32")
     rows, t0 = [], time.time()
     for k in range(n):
         ta, tb = t_obs[k], t_obs[k + 1]
         hrs = step_hours(sp, ta, tb, cfg.physics.hours_every)
         b0 = sp.burned(recs.geometry.iloc[k])
         stats = {}
+        bt_k = np.nan_to_num(bt360[k])
+        to_blocks = lambda b, bt_k=bt_k: np.maximum(  # noqa: E731
+            block_mean(b.astype(float), cfg.samples.block // sp.eb), bt_k
+        )
         if len(hrs):
             ell = [sp.ellipse(t) for t in hrs]
-            b1 = forecast_step(
-                sp, b0, ell, _minutes(hrs, ta, tb, cfg.physics.hours_every), factor, spot_frac, stats
-            )
+            mins = _minutes(hrs, ta, tb, cfg.physics.hours_every)
+            b1 = forecast_step(sp, b0, ell, mins, factor, spot_frac, stats)
         else:
             b1 = b0
-        p = block_mean(b1.astype(float), cfg.samples.block // sp.eb)
-        prob[k] = np.maximum(p, np.nan_to_num(bt360[k]))
+        prob[k] = to_blocks(b1)
+        for j, f in enumerate(stack_f):  # same Rothermel ellipses, other uniform factors
+            if f == factor or not len(hrs):
+                stack[k, j] = prob[k] if f == factor else to_blocks(b0)
+            else:
+                stack[k, j] = to_blocks(forecast_step(sp, b0, ell, mins, f, spot_frac))
         rows.append(
             dict(
                 fire=fire_id,
@@ -319,9 +336,12 @@ def run(
     prob[:, ~valid] = np.nan
     attrs = dict(sm.attrs)  # appending a variable must not drop the shard's metadata (fireID, crs, ...)
     attrs.update(phys_ros_factor=factor, phys_spot_frac=spot_frac, phys_engine_m=sp.res)
-    xr.Dataset({"phys_prob": (("sample", "y", "x"), prob)}, attrs=attrs).to_zarr(
-        path, mode="a", zarr_format=3, consolidated=False
-    )
+    out = xr.Dataset({"phys_prob": (("sample", "y", "x"), prob)}, attrs=attrs)
+    if stack_f:
+        stack[:, :, ~valid] = np.nan
+        out["phys_stack"] = (("sample", "ros_factor", "y", "x"), stack)
+        out = out.assign_coords(ros_factor=np.array(stack_f, "float64"))
+    out.to_zarr(path, mode="a", zarr_format=3, consolidated=False)
     df = pd.DataFrame(rows)
     io.write_table(df, cfg.outputs_dir / f"fire_{fire_id}_physics_steps.csv")
     g = df[df["new_obs"] > 0]

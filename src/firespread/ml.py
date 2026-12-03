@@ -6,6 +6,12 @@ Three configurations share one U-Net and one training loop, differing only in in
 - "hybrid": residual on the calibrated physics forecast: logit(p) = logit(p_phys) + U-Net(x), with the last
   layer zero-initialised so training starts from the physics forecast (requires the `phys_prob` channel
   written by the spread engine).
+- "hybrid_fuel": the hybrid with one learned ROS factor per Scott & Burgan fuel group instead of the single
+  calibrated factor. Each block's log factor is the fuel-fraction-weighted mean of the group log factors;
+  its physics forecast is interpolated (linearly in log factor) in `phys_stack`, the forecasts at several
+  uniform factors (`firespread physics --factor-stack`). The factors start at the calibrated value and are
+  trained jointly with the U-Net, so training again starts exactly at the physics forecast. Approximation:
+  a block takes the forecast of a uniform-factor run, so spread across fuel boundaries is not re-simulated.
 
 The model predicts the probability that each still-unburned block burns during the step; burned blocks
 stay burned (perimeters are cumulative): p_t1 = b_t + (1 - b_t) * p_new.
@@ -40,20 +46,41 @@ except ImportError:  # pragma: no cover - torch is an optional dependency (extra
 from .channels import FUEL_GROUPS, PHYSICS
 
 PHYS_PROB = "phys_prob"
+PHYS_STACK = "phys_stack"
+STACK_PREFIX = "phys_f"  # stack channels: phys_f0.05, phys_f0.1, ...
+BURNABLE_GROUPS = [g for g in FUEL_GROUPS if g != "NB"]
 VECTORS = [("u10_mean", "v10_mean"), ("ros_x", "ros_y"), ("aspect_sin", "aspect_cos")]  # (x east, y north)
 NO_NORM = {"burned_t", "nodata", PHYS_PROB, *[f"fuel_{g}" for g in FUEL_GROUPS]}
-MODES = ("ml", "physics_features", "hybrid")
+MODES = ("ml", "physics_features", "hybrid", "hybrid_fuel")
+
+
+def is_stack(c: str) -> bool:
+    return c.startswith(STACK_PREFIX)
+
+
+def stack_channel(f: float) -> str:
+    return f"{STACK_PREFIX}{f:g}"
+
+
+def stack_factor(c: str) -> float:
+    return float(c[len(STACK_PREFIX) :])
 
 
 def mode_channels(mode: str, available: list[str]) -> list[str]:
+    base = [c for c in available if not is_stack(c)]  # stack channels only feed hybrid_fuel's physics
     if mode == "ml":
-        return [c for c in available if c not in PHYSICS and c != PHYS_PROB]
+        return [c for c in base if c not in PHYSICS and c != PHYS_PROB]
     if mode == "physics_features":
-        return [c for c in available if c != PHYS_PROB]
-    if mode == "hybrid":
+        return [c for c in base if c != PHYS_PROB]
+    if mode in ("hybrid", "hybrid_fuel"):
         if PHYS_PROB not in available:
-            raise ValueError("hybrid mode needs the phys_prob channel (run the spread engine first)")
-        return list(available)
+            raise ValueError(f"{mode} mode needs the phys_prob channel (run the spread engine first)")
+        if mode == "hybrid":
+            return base
+        stack = [c for c in available if is_stack(c)]
+        if len(stack) < 2:
+            raise ValueError("hybrid_fuel needs phys_stack (run `firespread physics --factor-stack`)")
+        return base + sorted(stack, key=stack_factor)
     raise ValueError(f"mode must be one of {MODES}")
 
 
@@ -87,6 +114,9 @@ def load_shards(sample_dir: Path, split_csv: Path, splits=("train", "val", "test
         if PHYS_PROB in ds:
             x = np.concatenate([x, ds[PHYS_PROB].values[:, None].astype("float32")], 1)
             chans = [*chans, PHYS_PROB]
+        if PHYS_STACK in ds:
+            x = np.concatenate([x, ds[PHYS_STACK].values.astype("float32")], 1)
+            chans = [*chans, *[stack_channel(float(f)) for f in ds["ros_factor"].values]]
         fires.append(
             Fire(
                 fid,
@@ -105,8 +135,14 @@ def load_shards(sample_dir: Path, split_csv: Path, splits=("train", "val", "test
             "phys_prob missing for %d fires (e.g. %s); ignoring it for all fires", len(missing), missing[:5]
         )
         for f in fires:
-            if PHYS_PROB in f.channels:
-                f.x, f.channels = f.x[:, :-1], f.channels[:-1]
+            keep = [i for i, c in enumerate(f.channels) if c != PHYS_PROB and not is_stack(c)]
+            f.x, f.channels = f.x[:, keep], [f.channels[i] for i in keep]
+    stacks = [tuple(c for c in f.channels if is_stack(c)) for f in fires]
+    if len(set(stacks)) > 1:  # half-finished `physics --factor-stack`: drop the stack everywhere
+        logging.getLogger(__name__).warning("phys_stack missing or different for some fires; ignoring it")
+        for f in fires:
+            keep = [i for i, c in enumerate(f.channels) if not is_stack(c)]
+            f.x, f.channels = f.x[:, keep], [f.channels[i] for i in keep]
     return fires
 
 
@@ -127,7 +163,7 @@ class Normalizer:
         v = np.concatenate(vals, 1).astype("float64")
         mean, std = np.nanmean(v, 1), np.nanstd(v, 1)
         for i, c in enumerate(channels):
-            if c in NO_NORM or std[i] < 1e-6:
+            if c in NO_NORM or is_stack(c) or std[i] < 1e-6:
                 mean[i], std[i] = 0.0, 1.0
             if any(c in pair for pair in VECTORS):  # keep vectors centred at 0 so rotations stay valid
                 mean[i] = 0.0
@@ -268,23 +304,71 @@ if torch is not None:
             return self.head(x)
 
     class FireModel(nn.Module):
-        """Wraps the U-Net with the cumulative-burn output and, in hybrid mode, the physics residual."""
+        """Wraps the U-Net with the cumulative-burn output and, in hybrid modes, the physics residual.
 
-        def __init__(self, channels, mode, **kw):
+        hybrid_fuel adds one learnable log ROS factor per burnable fuel group (`log_factor`); the physics
+        forecast of each block is interpolated in the phys_stack channels at the block's factor
+        (see :meth:`physics_prob`). The stack channels are not U-Net inputs."""
+
+        def __init__(self, channels, mode, factor_init=0.2, **kw):
             super().__init__()
             self.channels, self.mode = list(channels), mode
             self.ib = self.channels.index("burned_t")
-            self.ip = self.channels.index(PHYS_PROB) if mode == "hybrid" else None
-            self.unet = UNet(len(channels), **kw)
-            if mode == "hybrid":  # start exactly at the physics forecast
+            self.ip = self.channels.index(PHYS_PROB) if mode in ("hybrid", "hybrid_fuel") else None
+            unet_in = [i for i, c in enumerate(self.channels) if not is_stack(c)]
+            self.register_buffer("unet_idx", torch.tensor(unet_in), persistent=False)
+            self.unet = UNet(len(unet_in), **kw)
+            self.fuel = mode == "hybrid_fuel"
+            if self.fuel:
+                st = sorted([c for c in self.channels if is_stack(c)], key=stack_factor)
+                self.register_buffer(
+                    "stack_idx", torch.tensor([self.channels.index(c) for c in st]), persistent=False
+                )
+                self.register_buffer(
+                    "log_grid",
+                    torch.tensor([math.log(stack_factor(c)) for c in st], dtype=torch.float32),
+                    persistent=False,
+                )
+                self.register_buffer(
+                    "fuel_idx",
+                    torch.tensor([self.channels.index(f"fuel_{g}") for g in BURNABLE_GROUPS]),
+                    persistent=False,
+                )
+                self.log_factor = nn.Parameter(torch.full((len(BURNABLE_GROUPS),), math.log(factor_init)))
+                self.log_init = math.log(factor_init)
+            if self.ip is not None:  # start exactly at the physics forecast
                 nn.init.zeros_(self.unet.head.weight)
                 nn.init.zeros_(self.unet.head.bias)
 
+        def fuel_factors(self) -> dict:
+            return {g: float(math.exp(v)) for g, v in zip(BURNABLE_GROUPS, self.log_factor.detach().cpu())}
+
+        def physics_prob(self, x):
+            """(B,1,H,W) physics burn probability: the given phys_prob, or for hybrid_fuel the phys_stack
+            forecast at each block's fuel-weighted factor (linear in log factor between stack levels)."""
+            if not self.fuel:
+                return x[:, self.ip : self.ip + 1].clamp(0, 1)
+            with torch.autocast(x.device.type, enabled=False):
+                x = x.float()
+                w = x[:, self.fuel_idx].clamp_min(0)  # fuel group fractions (not normalised)
+                sw = w.sum(1, keepdim=True)
+                lf = (w * self.log_factor[None, :, None, None]).sum(1, keepdim=True) / sw.clamp_min(1e-6)
+                lf = torch.where(sw > 1e-3, lf, torch.full_like(lf, self.log_init))
+                g = self.log_grid
+                lf = lf.clamp(float(g[0]), float(g[-1]))
+                hats = []
+                for k in range(len(g)):  # piecewise-linear "hat" weights, summing to 1
+                    left = (lf - g[k - 1]) / (g[k] - g[k - 1]) if k > 0 else torch.ones_like(lf)
+                    right = (g[k + 1] - lf) / (g[k + 1] - g[k]) if k < len(g) - 1 else torch.ones_like(lf)
+                    hats.append(torch.where(lf <= g[k], left, right).clamp(0, 1))
+                s = x[:, self.stack_idx].clamp(0, 1)
+                return (torch.cat(hats, 1) * s).sum(1, keepdim=True)
+
         def forward(self, x):
             bt = x[:, self.ib : self.ib + 1].clamp(0, 1)
-            z = self.unet(x)
+            z = self.unet(x.index_select(1, self.unet_idx))
             if self.ip is not None:
-                pp = x[:, self.ip : self.ip + 1].clamp(0, 1)
+                pp = self.physics_prob(x)
                 p_new_phys = ((pp - bt) / (1 - bt).clamp_min(1e-3)).clamp(1e-4, 1 - 1e-4)
                 z = z + torch.logit(p_new_phys)
             p_new = torch.sigmoid(z)
@@ -359,6 +443,8 @@ class TrainConfig:
     smooth: int = 3  # pick the best epoch on a trailing mean of this many validation scores
     seed: int = 42
     workers: int = 2
+    factor_init: float = 0.2  # hybrid_fuel: starting ROS factor of every fuel group (the calibrated one)
+    factor_lr: float = 5e-3  # hybrid_fuel: peak learning rate of the log factors (no weight decay)
 
 
 def _pad16(a, mult=16):
@@ -411,6 +497,21 @@ def evaluate(model, fires, xs, device, split, thr=0.5) -> pd.DataFrame:
     return metrics_at(predict_split(model, fires, xs, device, split), thr)
 
 
+def physics_fuel_only(model, fires, xs, device, split, thr=0.5) -> pd.DataFrame:
+    """Scores of hybrid_fuel's physics forecast alone (per-fuel factors as learned, no U-Net residual)."""
+    rows = []
+    model.eval()
+    with torch.no_grad():
+        for f, x in zip(fires, xs):
+            if f.split != split:
+                continue
+            pp = model.physics_prob(torch.from_numpy(x).to(device)).float().cpu().numpy()[:, 0]
+            bt = np.nan_to_num(f.x[:, f.channels.index("burned_t")])
+            for s in range(bt.shape[0]):
+                rows.append(dict(fire=f.fire_id, step=s, **step_metrics(pp[s], bt[s], f.y[s], f.valid, thr)))
+    return pd.DataFrame(rows)
+
+
 def physics_only(fires, split, thr=0.5) -> pd.DataFrame:
     """Scores of the physics forecast itself (phys_prob), the physics-only baseline."""
     rows = []
@@ -461,10 +562,15 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
         samples_per_epoch=cfg.samples_per_epoch,
         seed=cfg.seed,
     )
-    model = FireModel(channels, cfg.mode, base=cfg.base, dropout=cfg.dropout).to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    model = FireModel(channels, cfg.mode, cfg.factor_init, base=cfg.base, dropout=cfg.dropout).to(device)
+    groups = [{"params": list(model.unet.parameters()), "lr": cfg.lr, "weight_decay": cfg.weight_decay}]
+    if model.fuel:  # no weight decay on the log factors (it would pull every factor towards 1)
+        groups.append({"params": [model.log_factor], "lr": cfg.factor_lr, "weight_decay": 0.0})
+    opt = torch.optim.AdamW(groups)
     steps = cfg.epochs * math.ceil(len(ds) / cfg.batch)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, cfg.lr, total_steps=steps, pct_start=0.1)
+    sched = torch.optim.lr_scheduler.OneCycleLR(
+        opt, [g["lr"] for g in groups], total_steps=steps, pct_start=0.1
+    )
     amp_dtype = autocast_dtype(device)
     use_amp = amp_dtype is not None
     # float16 needs loss scaling against gradient underflow; bfloat16 does not.
@@ -499,6 +605,8 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
                 seconds=time.time() - t0,
             )
         )
+        if model.fuel:
+            hist[-1].update({f"factor_{g}": v for g, v in model.fuel_factors().items()})
         recent = [np.nan_to_num(h["val_iou_new_pooled"]) for h in hist[-cfg.smooth :]]
         score = float(np.mean(recent)) if val["steps"] else ep  # no val fires: keep the last epoch
         if score >= best:
@@ -509,6 +617,9 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
         )
     model.load_state_dict(best_state)
     res = {"config": asdict(cfg), "history": hist}
+    if model.fuel:
+        res["fuel_factors"] = model.fuel_factors()
+        log("learned ROS factors: " + ", ".join(f"{g} {v:.3f}" for g, v in res["fuel_factors"].items()))
     preds = {sp: predict_split(model, fires, xs, device, sp) for sp in ("val", "test")}
     thr = calibrate_threshold(preds["val"])
     res["threshold"] = thr
@@ -524,6 +635,8 @@ def train(fires: list[Fire], cfg: TrainConfig, out_dir: Path, device=None, log=p
         res[split + "_persistence"] = summarize(persistence(fires, split))
         if PHYS_PROB in fires[0].channels:
             res[split + "_physics"] = summarize(physics_only(fires, split))
+        if model.fuel:
+            res[split + "_physics_fuel"] = summarize(physics_fuel_only(model, fires, xs, device, split))
     log(
         f"decision threshold (val) {thr:.2f}; test new-burn IoU {res.get('test_cal', {}).get('iou_new_pooled', np.nan):.3f}"
     )
@@ -548,8 +661,13 @@ def run_experiments(
     run_dir = Path(run_dir)
     results = {}
     for mode in modes:
-        if mode == "hybrid" and PHYS_PROB not in fires[0].channels:
-            log("phys_prob not in the samples yet (run `firespread physics`); skipping the hybrid")
+        if mode.startswith("hybrid") and PHYS_PROB not in fires[0].channels:
+            log(f"phys_prob not in the samples yet (run `firespread physics`); skipping {mode}")
+            continue
+        if mode == "hybrid_fuel" and not any(is_stack(c) for c in fires[0].channels):
+            log(
+                "phys_stack not in the samples (run `firespread physics --factor-stack`); skipping hybrid_fuel"
+            )
             continue
         for seed in seeds:
             tag, out = f"{mode}_s{seed}", run_dir / f"{mode}_s{seed}"
@@ -585,6 +703,10 @@ def summarize_runs(results: dict, fires: list[Fire], run_dir: Path) -> pd.DataFr
             if split + "_cal" in r:
                 rows.append(
                     dict(model=f"{model} (val thr)", seed=int(seed), split=split, **r[split + "_cal"])
+                )
+            if split + "_physics_fuel" in r:  # hybrid_fuel's learned per-fuel factors, physics alone
+                rows.append(
+                    dict(model="physics per-fuel", seed=int(seed), split=split, **r[split + "_physics_fuel"])
                 )
     for split in ("val", "test"):  # baselines scored on the samples as loaded now
         rows.append(dict(model="persistence", seed=0, split=split, **summarize(persistence(fires, split))))
@@ -630,6 +752,16 @@ def summarize_runs(results: dict, fires: list[Fire], run_dir: Path) -> pd.DataFr
     fig.tight_layout()
     fig.savefig(run_dir / "training_curves.png", dpi=150)
     plt.close(fig)
+
+    fac = [
+        dict(seed=int(t.rsplit("_s", 1)[1]), **r["fuel_factors"])
+        for t, r in results.items()
+        if "fuel_factors" in r
+    ]
+    if fac:
+        ft = pd.DataFrame(fac).set_index("seed")
+        ft.loc["mean"], ft.loc["std"] = ft.mean(), ft.std()
+        ft.round(4).to_csv(run_dir / "fuel_factors.csv")
 
     (run_dir / "all_results.json").write_text(
         json.dumps(
