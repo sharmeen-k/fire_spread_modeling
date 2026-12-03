@@ -104,11 +104,12 @@ def load_shards(sample_dir: Path, split_csv: Path, splits=("train", "val", "test
     paths = sorted(Path(sample_dir).glob("*.zarr")) or sorted(Path(sample_dir).glob("*/samples/samples.zarr"))
     fires = []
     for p in paths:
-        ds = xr.open_zarr(p, zarr_format=3, consolidated=False).load()
+        ds = xr.open_zarr(p, zarr_format=3, consolidated=False)
         fid = int(ds.attrs["fireID"])
         s = sp.get(fid, "excluded")
         if s not in splits:
             continue
+        ds = ds.load()  # only the fires of the requested splits are read
         chans = list(ds["channel"].values)
         x = ds["inputs"].values.astype("float32")
         if PHYS_PROB in ds:

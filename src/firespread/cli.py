@@ -90,6 +90,22 @@ def _evaluate(cfg, args) -> None:
     log_.info("\n%s\nSaved to %s", table.to_string(), run_dir)
 
 
+def _figures(cfg, args) -> None:
+    from . import figures, logs
+
+    log_ = logs.setup(cfg.outputs_dir / "logs", "figures")
+    made = figures.run(
+        cfg.outputs_dir,
+        run=args.run,
+        ablation=args.ablation,
+        maps=[] if args.no_maps else args.maps,
+        seed=args.seed,
+        sample_dir=args.samples_dir or cfg.processed_dir / "fires",
+        log=log_.info,
+    )
+    log_.info("%d figures in %s", len(made), cfg.outputs_dir / "figures")
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="firespread", description="Hybrid wildfire spread modeling pipeline")
     ap.add_argument("--version", action="version", version=f"firespread {__version__}")
@@ -155,6 +171,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--run", default="run_02", help="outputs/training/<run>/")
     p.add_argument("--samples-dir", type=Path, help="as for train (default: data/processed/fires)")
+    p = sub.add_parser("figures", help="report figures (PNG + CSV) from finished runs into outputs/figures/")
+    p.add_argument("--run", default="run_02", help="main run: per-fire bars, growth, maps, training, FSS")
+    p.add_argument(
+        "--ablation",
+        nargs="+",
+        help="run:mode:label entries for the ablation figure (default: run_02 hybrid, run_03 hybrid, "
+        "run_05 hybrid_fuel)",
+    )
+    p.add_argument("--maps", nargs="+", help="fireID:step pairs to map (default: 4299:9 3922:0, the surges)")
+    p.add_argument("--no-maps", action="store_true", help="skip the maps (they load samples and checkpoints)")
+    p.add_argument("--seed", type=int, default=42, help="model seed shown in the maps")
+    p.add_argument("--samples-dir", type=Path, help="as for train (default: data/processed/fires)")
     p = sub.add_parser("calibrate-physics", help="fit the ROS adjustment factor on training fires")
     p.add_argument(
         "--steps", type=int, help="training steps to sample (0 = all); default physics.calib_steps"
@@ -200,6 +228,8 @@ def main(argv: list[str] | None = None) -> int:
             _train(cfg, args)
         elif args.cmd == "evaluate":
             _evaluate(cfg, args)
+        elif args.cmd == "figures":
+            _figures(cfg, args)
         elif args.cmd == "calibrate-physics":
             from . import spread_engine
 
