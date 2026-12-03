@@ -1,2 +1,2 @@
-fire,step,iou,iou_new,new_obs,new_pred,tp_new,union_new,area_ratio
-2632,0,0.4666666666666667,0.047619047619047616,3,41,2,42,13.666666666666666
+fire,step,spot_ignitions,iou,iou_new,new_obs,new_pred,tp_new,union_new,area_ratio
+2632,0,0,0.4666666666666667,0.047619047619047616,3,41,2,42,13.666666666666666

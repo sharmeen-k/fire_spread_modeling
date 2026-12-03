@@ -1,0 +1,11 @@
+fire,model,iou,iou_new_pooled
+3922,hybrid,0.889,0.146
+3922,hybrid_fuel,0.89,0.174
+3922,ml,0.899,0.137
+3922,physics only,0.804,0.081
+3922,physics_features,0.888,0.049
+4299,hybrid,0.957,0.12
+4299,hybrid_fuel,0.951,0.11
+4299,ml,0.964,0.09
+4299,physics only,0.908,0.089
+4299,physics_features,0.96,0.072
