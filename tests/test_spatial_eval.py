@@ -54,3 +54,15 @@ def test_run_scores_checkpoints(tmp_path):
     )  # phys_prob = truth here
     for f in ("spatial_steps.csv", "spatial_summary.csv", "spatial_per_test_fire.csv", "fss_scales.png"):
         assert (tmp_path / f).exists()
+
+
+def test_score_bt_changes_only_what_counts_as_new():
+    from tests.test_ml import synthetic_fires
+
+    f = synthetic_fires(n_fires=1, phys=True)[0]
+    rows = se.score_steps(f, f.y, 0.5)  # perfect forecast
+    assert all(r["n_pred"] == r["n_obs"] for r in rows)
+    f.score_bt = np.maximum(
+        np.nan_to_num(f.x[:, f.channels.index("burned_t")]), f.y
+    )  # everything already burned
+    assert all(r["n_obs"] == 0 and r["n_pred"] == 0 for r in se.score_steps(f, f.y, 0.5))

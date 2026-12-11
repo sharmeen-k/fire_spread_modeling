@@ -90,9 +90,16 @@ def pool(rows: pd.DataFrame) -> dict:
     return out
 
 
+def _start(fire) -> np.ndarray:
+    """Area counted as already burned when scoring: burned_t, or the fire's `score_bt` if it has one
+    (e.g. burned_t plus an independent earlier perimeter); the model inputs are not changed."""
+    sb = getattr(fire, "score_bt", None)
+    return np.nan_to_num(sb if sb is not None else fire.x[:, fire.channels.index("burned_t")])
+
+
 def score_steps(fire, prob: np.ndarray, thr: float) -> list[dict]:
     """Per-step counts for one fire; prob is (S, H, W) cumulative burn probability (or a 0/1 mask)."""
-    bt = np.nan_to_num(fire.x[:, fire.channels.index("burned_t")])
+    bt = _start(fire)
     rows = []
     for s in range(bt.shape[0]):
         pn, yn = new_burn_masks(prob[s], bt[s], fire.y[s], fire.valid, thr)
@@ -106,7 +113,7 @@ def useful_fss(fires, split) -> float:
     for f in fires:
         if f.split != split:
             continue
-        bt = np.nan_to_num(f.x[:, f.channels.index("burned_t")])
+        bt = _start(f)
         for s in range(bt.shape[0]):
             _, yn = new_burn_masks(bt[s], bt[s], f.y[s], f.valid, 0.5)
             if yn.any():

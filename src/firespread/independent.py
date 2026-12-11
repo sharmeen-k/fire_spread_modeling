@@ -14,6 +14,12 @@ the models were given. Two things are reported:
 * every trained model, physics only and persistence, with exactly the scores of `firespread evaluate`
   (new-burn IoU, tolerant F1, FSS), written as outputs/training/<run>/independent_*.csv.
 
+Strict variant (independent_strict_*.csv): only steps that also have an earlier GeoMAC perimeter (before
+the matched one, no later than t_k + tol_hours), and new burn counted only outside both the starting VIIRS
+perimeter and that earlier incident perimeter. Area GeoMAC had mapped as burned but VIIRS had not then
+earns no credit, which separates forecast skill from the two sources' different mapping. The models'
+inputs are unchanged; only what counts as "already burned" when scoring changes.
+
 Source file: the GeoMAC "Historic Perimeters, all years 2000-2018" file geodatabase from NIFC Open Data
 (downloaded once to data/raw/geomac/, logged in the manifest), or any vector file given with --source
 (zip, .gdb, .gpkg, .shp) that has the GeoMAC fields.
@@ -218,7 +224,7 @@ def run(
     run_dir = cfg.outputs_dir / "training" / run
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    sub_fires, labels = [], []
+    sub_fires, strict_fires, labels = [], [], []
     for f in fires:
         zp = sample_dir / str(f.fire_id) / "samples" / "samples.zarr"
         if not zp.exists():
@@ -248,6 +254,25 @@ def run(
         sf.viirs = f.y[idx]  # the VIIRS target of the same steps
         sub_fires.append(sf)
         bt = np.nan_to_num(f.x[idx, f.channels.index("burned_t")])
+        # strict: steps with an earlier incident perimeter; it joins the start area when scoring
+        prev = []
+        for j, (k, i, _) in enumerate(pairs):
+            ok = (per["time"] < per["time"].iloc[i]) & (
+                per["time"] <= t_start[k] + pd.Timedelta(hours=ic.tol_hours)
+            )
+            if ok.any():
+                prev.append((j, int(np.flatnonzero(ok.values)[-1])))
+        if prev:
+            js = [j for j, _ in prev]
+            st = replace(sf, x=sf.x[js], y=sf.y[js], t_start=None if sf.t_start is None else sf.t_start[js])
+            st.viirs = sf.viirs[js]
+            st.score_bt = np.stack(
+                [np.maximum(bt[j], rasterize_blocks(per.geometry.iloc[q], xs, ys, block)) for j, q in prev]
+            )
+            strict_fires.append(st)
+        logf(
+            f"fire {f.fire_id}: {len(prev)} matched steps also have an earlier GeoMAC perimeter (strict check)"
+        )
         for j, (k, i, dh) in enumerate(pairs):
             v = f.valid
             vi, ge = (np.nan_to_num(f.y[k]) >= 0.5) & v, (np.nan_to_num(g[j]) >= 0.5) & v
@@ -290,4 +315,9 @@ def run(
 
     extra = {"VIIRS labels": (lambda sf: np.nan_to_num(sf.viirs), 0.5)}
     steps = spatial_eval.score_all(sub_fires, run_dir, device=device, log=logf, extra=extra)
-    return spatial_eval.write_tables(steps, sub_fires, run_dir, prefix="independent")
+    table = spatial_eval.write_tables(steps, sub_fires, run_dir, prefix="independent")
+    if strict_fires:
+        steps_s = spatial_eval.score_all(strict_fires, run_dir, device=device, log=logf, extra=extra)
+        strict = spatial_eval.write_tables(steps_s, strict_fires, run_dir, prefix="independent_strict")
+        logf("strict check (new burn outside the earlier incident perimeter too):\n" + strict.to_string())
+    return table

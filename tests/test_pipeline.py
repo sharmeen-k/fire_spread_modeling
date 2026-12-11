@@ -297,6 +297,8 @@ def test_fire_pipeline(catalog, web, fake_herbie, fake_nfdrs4):
     assert agree.loc[fid, "new_iou_pooled"] > 0.8 and agree.loc[fid, "total_iou_median"] > 0.9
     assert {"VIIRS labels", "physics only", "persistence"} <= set(tab.index.get_level_values("model"))
     assert (cfg.fire_dir(fid) / "perimeters" / "geomac.gpkg").exists()
+    strict = pd.read_csv(rdir / "independent_strict_summary.csv", header=[0, 1], index_col=[0, 1])
+    assert ("test", "VIIRS labels") in strict.index  # earlier perimeters exist for all but the first step
     assert (
         independent.match_steps(
             np.array(["2017-12-05T10:00"], "datetime64[ns]"),
