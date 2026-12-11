@@ -116,7 +116,7 @@ def read_fire_perimeters(
         if len(g):
             parts.append(g.to_crs(crs))
     if not parts:
-        return gpd.GeoDataFrame(columns=["time", "geometry"], geometry="geometry", crs=crs)
+        return _empty(crs)
     g = gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), crs=crs)
     tcs = [c for c in (_col(g, [n]) for n in TIME_FIELDS) if c]
     if not tcs:
@@ -140,7 +140,21 @@ def read_fire_perimeters(
                 geometry=grp.geometry.union_all(),
             )
         )
+    if not rows:  # nothing of this fire in the archive (or none inside its extent and time)
+        return _empty(crs)
     return gpd.GeoDataFrame(rows, geometry="geometry", crs=crs).sort_values("time").reset_index(drop=True)
+
+
+def _empty(crs) -> gpd.GeoDataFrame:
+    return gpd.GeoDataFrame(
+        {
+            "time": pd.Series(dtype="datetime64[ns]"),
+            "name": pd.Series(dtype=str),
+            "mapmethod": pd.Series(dtype=str),
+        },
+        geometry=gpd.GeoSeries([], crs=crs),
+        crs=crs,
+    )
 
 
 def rasterize_blocks(geom, xs: np.ndarray, ys: np.ndarray, block_m: float, sub: int = 10) -> np.ndarray:

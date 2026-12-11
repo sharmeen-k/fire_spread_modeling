@@ -43,3 +43,21 @@ def test_mask_polygons_area_and_orientation():
     g_up = predictions.mask_polygons(m[::-1], xs, ys[::-1], 360.0)
     assert g_up.equals(g)
     assert predictions.mask_polygons(np.zeros((2, 2), bool), xs, ys, 360.0) is None
+
+
+def test_fire_without_geomac_perimeters_is_skipped(tmp_path):
+    import geopandas as gpd
+
+    src = tmp_path / "g.gpkg"
+    far = gpd.GeoDataFrame(
+        {"incidentname": ["OTHER"], "perimeterdatetime": [pd.Timestamp("2017-12-06")]},
+        geometry=[box(-100, 40, -99.9, 40.1)],
+        crs=4269,
+    )
+    far.to_file(src, layer="US_HIST_FIRE_PERIM_2017_DD83", driver="GPKG")
+    fire = box(300000, 3800000, 310000, 3810000)
+    per = independent.read_fire_perimeters(
+        str(src), fire, "EPSG:32611", pd.Timestamp("2017-12-05"), pd.Timestamp("2017-12-08"), 0.5
+    )
+    assert len(per) == 0 and {"time", "mapmethod"} <= set(per.columns)
+    assert independent.match_steps(np.array(["2017-12-06"], "datetime64[ns]"), per["time"], 6) == []
