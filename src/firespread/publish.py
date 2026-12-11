@@ -65,17 +65,55 @@ def connect(cfg: Config):
     raise ValueError(f"unknown publish.auth '{p.auth}'")
 
 
-def run(cfg: Config, fire_id: int, overwrite: bool = False, dry_run: bool = False) -> str | None:
+def prepare_predicted(cfg: Config, fire_id: int, run: str):
+    """The predicted perimeters written by `firespread predict-perimeters` (no torch needed here)."""
+    import geopandas as gpd
+
+    from .predictions import out_path
+
+    path = out_path(cfg, fire_id, run)
+    if not path.exists():
+        raise FileNotFoundError(
+            f"{path}: run `firespread predict-perimeters --fire-id {fire_id} --run {run}` first"
+        )
+    g = gpd.read_file(path, layer="prediction")
+    for c in ("forecast_from", "valid_time", "end_time"):
+        g[c] = pd.to_datetime(g[c])
+    return g, path
+
+
+def run(
+    cfg: Config,
+    fire_id: int,
+    overwrite: bool = False,
+    dry_run: bool = False,
+    predicted: bool = False,
+    run_name: str = "run_02",
+) -> str | None:
     log = logs.setup(cfg.outputs_dir / "logs", "publish", fire_id)
-    g, path = prepare(cfg, fire_id)
-    log.info("%d perimeters, %s to %s UTC -> %s", len(g), g["obs_time"].min(), g["obs_time"].max(), path)
+    if predicted:
+        g, path = prepare_predicted(cfg, fire_id, run_name)
+        title = cfg.publish.predicted_title_template.format(fire_id=fire_id, run=run_name)
+        start, end = "valid_time", "end_time"
+        tags = "wildfire, forecast, Rothermel, U-Net, hybrid, capstone"
+        snippet = (
+            f"12-hour forecasts of fire {fire_id} (models: {', '.join(sorted(set(g['model'])))}; {run_name}), "
+            "each shown from its valid time (UTC) until the next observation."
+        )
+        log.info("%d predicted step polygons (%s) -> %s", len(g), ", ".join(sorted(set(g["model"]))), path)
+    else:
+        g, path = prepare(cfg, fire_id)
+        title = cfg.publish.title_template.format(fire_id=fire_id)
+        start, end = "obs_time", "end_time"
+        tags = "wildfire, VIIRS, FEDS, capstone"
+        snippet = f"Observed perimeters of fire {fire_id} at VIIRS overpass times (UTC); Chen et al. 2022."
+        log.info("%d perimeters, %s to %s UTC -> %s", len(g), g["obs_time"].min(), g["obs_time"].max(), path)
     if dry_run:
         return None
     from arcgis.features import GeoAccessor
 
     gis = connect(cfg)
     me = gis.users.me.username
-    title = cfg.publish.title_template.format(fire_id=fire_id)
     log.info("Signed in as %s", me)
     existing = gis.content.search(f'title:"{title}" AND owner:{me}')
     if existing:
@@ -85,17 +123,12 @@ def run(cfg: Config, fire_id: int, overwrite: bool = False, dry_run: bool = Fals
             it.delete()
     sdf = GeoAccessor.from_geodataframe(g)
     item = sdf.spatial.to_featurelayer(title, gis=gis)
-    item.update(
-        item_properties={
-            "tags": "wildfire, VIIRS, FEDS, capstone",
-            "snippet": f"Observed perimeters of fire {fire_id} at VIIRS overpass times (UTC); Chen et al. 2022.",
-        }
-    )
+    item.update(item_properties={"tags": tags, "snippet": snippet})
     item.layers[0].manager.update_definition(
         {
             "timeInfo": {
-                "startTimeField": "obs_time",
-                "endTimeField": "end_time",
+                "startTimeField": start,
+                "endTimeField": end,
                 "timeReference": {"timeZone": "UTC"},
                 "timeInterval": 12,
                 "timeIntervalUnits": "esriTimeUnitsHours",

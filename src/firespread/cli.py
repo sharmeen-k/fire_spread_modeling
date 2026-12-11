@@ -90,6 +90,21 @@ def _evaluate(cfg, args) -> None:
     log_.info("\n%s\nSaved to %s", table.to_string(), run_dir)
 
 
+def _independent(cfg, args) -> None:
+    from . import independent, logs
+
+    log_ = logs.setup(cfg.outputs_dir / "logs", f"independent_{args.run}")
+    table = independent.run(
+        cfg,
+        run=args.run,
+        fire_ids=args.fire_id,
+        source=args.source,
+        sample_dir=args.samples_dir,
+        logf=log_.info,
+    )
+    log_.info("\n%s\nSaved to %s", table.to_string(), cfg.outputs_dir / "training" / args.run)
+
+
 def _figures(cfg, args) -> None:
     from . import figures, logs
 
@@ -171,6 +186,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--run", default="run_02", help="outputs/training/<run>/")
     p.add_argument("--samples-dir", type=Path, help="as for train (default: data/processed/fires)")
+    p = sub.add_parser("independent", help="score labels and models against GeoMAC incident perimeters")
+    p.add_argument("--run", default="run_02", help="trained run whose checkpoints are scored")
+    p.add_argument("--fire-id", type=int, nargs="+", help="fires to check (default: all val and test fires)")
+    p.add_argument(
+        "--source", type=Path, help="GeoMAC vector file (zip/gdb/gpkg/shp); default: download once"
+    )
+    p.add_argument("--samples-dir", type=Path, help="as for train (default: data/processed/fires)")
     p = sub.add_parser("figures", help="report figures (PNG + CSV) from finished runs into outputs/figures/")
     p.add_argument("--run", default="run_02", help="main run: per-fire bars, growth, maps, training, FSS")
     p.add_argument(
@@ -197,9 +219,25 @@ def build_parser() -> argparse.ArgumentParser:
         "run-fire", "stack -> weather -> stations -> fuel-moisture -> live-fuel-moisture -> surface-spread"
     )
     p.add_argument("--landfire-dir", type=Path)
-    p = fire_parser("publish", "publish observed perimeters to ArcGIS Online (needs arcgis)")
+    p = fire_parser("publish", "publish observed (or --predicted) perimeters to ArcGIS Online (needs arcgis)")
     p.add_argument("--overwrite", action="store_true")
     p.add_argument("--dry-run", action="store_true", help="prepare the GeoPackage only")
+    p.add_argument(
+        "--predicted", action="store_true", help="publish the predict-perimeters GeoPackage instead"
+    )
+    p.add_argument("--run", default="run_02", help="with --predicted: which run's predictions")
+    p = fire_parser(
+        "predict-perimeters", "forecast polygons per step and model, for maps (needs the ml extra)"
+    )
+    p.add_argument("--run", default="run_02", help="trained run whose checkpoints are used")
+    p.add_argument("--seed", type=int, default=42, help="model seed")
+    p.add_argument(
+        "--models",
+        nargs="+",
+        default=["physics", "ml", "hybrid"],
+        help="physics, ml, physics_features, hybrid",
+    )
+    p.add_argument("--samples-dir", type=Path, help="as for train (default: data/processed/fires)")
     return ap
 
 
@@ -230,6 +268,8 @@ def main(argv: list[str] | None = None) -> int:
             _evaluate(cfg, args)
         elif args.cmd == "figures":
             _figures(cfg, args)
+        elif args.cmd == "independent":
+            _independent(cfg, args)
         elif args.cmd == "calibrate-physics":
             from . import spread_engine
 
@@ -251,7 +291,28 @@ def main(argv: list[str] | None = None) -> int:
             from . import publish
 
             for fid in fire_ids:
-                publish.run(cfg, fid, overwrite=args.overwrite, dry_run=args.dry_run)
+                publish.run(
+                    cfg,
+                    fid,
+                    overwrite=args.overwrite,
+                    dry_run=args.dry_run,
+                    predicted=args.predicted,
+                    run_name=args.run,
+                )
+        elif args.cmd == "predict-perimeters":
+            from . import logs, predictions
+
+            for fid in fire_ids:
+                log_ = logs.setup(cfg.outputs_dir / "logs", "predict_perimeters", fid)
+                predictions.run(
+                    cfg,
+                    fid,
+                    run=args.run,
+                    seed=args.seed,
+                    models=args.models,
+                    sample_dir=args.samples_dir,
+                    logf=log_.info,
+                )
         elif args.cmd == "run-fire":
             defaults = argparse.Namespace(
                 landfire_dir=args.landfire_dir,

@@ -156,11 +156,23 @@ class WindNinjaCfg(_Model):
     timeout_s: int = Field(default=3600, ge=1)
 
 
+class IndependentCfg(_Model):
+    """GeoMAC incident perimeters for the independent check (`firespread independent`)."""
+
+    url: str = "https://www.arcgis.com/sharing/rest/content/items/5b3ff19978be49208d41a9d9a461ecfb/data"
+    file_name: str = "geomac_perimeters_2000_2018_gdb.zip"
+    fires: list[int] = Field(default_factory=list)  # empty: all val and test fires
+    tol_hours: float = Field(default=6.0, gt=0)  # GeoMAC time within this of a step's end time
+    min_overlap: float = Field(default=0.5, ge=0, le=1)  # share of a perimeter inside the fire's extent
+    time_offset_hours: float = 0.0  # added to GeoMAC times (stored as UTC)
+
+
 class PublishCfg(_Model):
     auth: str = "pro"
     portal_url: str | None = None
     client_id: str | None = None
     title_template: str = "Fire_{fire_id}_observed_VIIRS"
+    predicted_title_template: str = "Fire_{fire_id}_predicted_{run}"
 
 
 class Config(_Model):
@@ -180,6 +192,7 @@ class Config(_Model):
     physics: PhysicsCfg = Field(default_factory=PhysicsCfg)
     windninja: WindNinjaCfg = Field(default_factory=WindNinjaCfg)
     publish: PublishCfg = Field(default_factory=PublishCfg)
+    independent: IndependentCfg = Field(default_factory=IndependentCfg)
 
     # set by load(); not part of the YAML
     root: Path = Field(default=Path("."), exclude=True)

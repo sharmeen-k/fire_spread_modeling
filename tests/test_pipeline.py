@@ -258,6 +258,67 @@ def test_fire_pipeline(catalog, web, fake_herbie, fake_nfdrs4):
     s = np.nan_to_num(stk.values[:, :, v])
     assert (np.diff(s, axis=1) >= -1e-6).all() and (s[:, 2] > s[:, 0] + 1e-6).any()
 
+    # independent check: GeoMAC-style perimeters = the VIIRS records one hour later, plus a decoy fire
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    from firespread import independent
+    from firespread.perimeters import load_records
+
+    recs = load_records(cfg.socal_perimeters, fid)
+    gm = gpd.GeoDataFrame(
+        {
+            "incidentname": "THOMAS",
+            "mapmethod": "Infrared Image",
+            "perimeterdatetime": pd.to_datetime(recs["obs_time_utc"]).dt.tz_localize(None)
+            + pd.Timedelta(hours=1),
+        },
+        geometry=recs.geometry.values,
+        crs=recs.crs,
+    ).to_crs(4269)
+    decoy = gpd.GeoDataFrame(
+        {
+            "incidentname": ["OTHER"],
+            "mapmethod": ["GPS"],
+            "perimeterdatetime": [gm["perimeterdatetime"].iloc[1]],
+        },
+        geometry=[box(-100, 40, -99.9, 40.1)],
+        crs=4269,
+    )
+    src = cfg.raw_dir / "geomac" / "test_geomac.gpkg"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    pd.concat([gm, decoy]).to_file(src, layer="US_HIST_FIRE_PERIM_2017_DD83", driver="GPKG")
+    tab = independent.run(
+        cfg, run="run_independent_test", fire_ids=[fid], source=src, device="cpu", logf=lambda *_: None
+    )
+    rdir = cfg.outputs_dir / "training" / "run_independent_test"
+    agree = pd.read_csv(rdir / "independent_label_agreement.csv").set_index("fire")
+    assert agree.loc[fid, "steps"] == nrec - 1 and agree.loc[fid, "median_abs_hours"] == 1.0
+    assert agree.loc[fid, "new_iou_pooled"] > 0.8 and agree.loc[fid, "total_iou_median"] > 0.9
+    assert {"VIIRS labels", "physics only", "persistence"} <= set(tab.index.get_level_values("model"))
+    assert (cfg.fire_dir(fid) / "perimeters" / "geomac.gpkg").exists()
+    assert (
+        independent.match_steps(
+            np.array(["2017-12-05T10:00"], "datetime64[ns]"),
+            pd.Series(pd.to_datetime(["2017-12-05T17:00"])),
+            6,
+        )
+        == []
+    )
+
+    # predicted perimeters as polygons (physics only here: no trained checkpoints in this test)
+    from firespread import predictions, publish
+
+    pg = predictions.run(
+        cfg, fid, run="run_independent_test", models=["physics", "hybrid"], logf=lambda *_: None
+    )
+    assert set(pg["model"]) == {"Physics only"} and pg["step"].nunique() == nrec - 1
+    assert (pg["area_km2"] >= pg["new_area_km2"]).all() and pg.geometry.is_valid.all()
+    assert (pg["end_time"] > pg["valid_time"]).all() and pg["new_burn_iou"].dropna().between(0, 1).all()
+    gp, path = publish.prepare_predicted(cfg, fid, "run_independent_test")
+    assert len(gp) == len(pg) and gp.crs.to_epsg() == 4326 and path.exists()
+    assert publish.run(cfg, fid, dry_run=True, predicted=True, run_name="run_independent_test") is None
+
     # WindNinja-adjusted winds (stand-in CLI: 1.5x speed-up, turned 20 degrees clockwise)
     from pathlib import Path
 

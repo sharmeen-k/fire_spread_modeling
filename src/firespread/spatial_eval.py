@@ -76,6 +76,8 @@ def pool(rows: pd.DataFrame) -> dict:
     if not len(g):
         return out
     s = g.sum(numeric_only=True)
+    tp = s["hit_pred_k0"]  # exact hits: the same count from either side
+    out["iou_new"] = tp / max(s["n_pred"] + s["n_obs"] - tp, 1)
     for k in TOLERANCES:
         prec = s[f"hit_pred_k{k}"] / s["n_pred"] if s["n_pred"] else np.nan
         rec = s[f"hit_obs_k{k}"] / s["n_obs"]
@@ -119,6 +121,13 @@ def run(fires, run_dir, device=None, log=print) -> pd.DataFrame:
     Models use their own decision threshold (tuned on the validation fires); physics-only uses 0.5.
     Writes spatial_steps.csv, spatial_summary.csv, spatial_per_test_fire.csv and fss_scales.png.
     """
+    steps = score_all(fires, run_dir, device=device, log=log)
+    return write_tables(steps, fires, run_dir, prefix="spatial")
+
+
+def score_all(fires, run_dir, device=None, log=print, extra=None) -> pd.DataFrame:
+    """Per-step counts of persistence, physics only, every checkpoint in run_dir and, optionally,
+    `extra` = {name: (function(fire) -> (S, H, W) probability, threshold)}, on the val and test fires."""
     import json
     from pathlib import Path
 
@@ -135,6 +144,8 @@ def run(fires, run_dir, device=None, log=print) -> pd.DataFrame:
                 continue
             bt = np.nan_to_num(f.x[:, f.channels.index("burned_t")])
             rows += [dict(model="persistence", seed=0, split=split, **r) for r in score_steps(f, bt, 0.5)]
+            for name, (fn, thr) in (extra or {}).items():
+                rows += [dict(model=name, seed=0, split=split, **r) for r in score_steps(f, fn(f), thr)]
             if ml.PHYS_PROB in f.channels:
                 pp = np.nan_to_num(f.x[:, f.channels.index(ml.PHYS_PROB)])
                 rows += [
@@ -174,8 +185,18 @@ def run(fires, run_dir, device=None, log=print) -> pd.DataFrame:
                             for r in score_steps(f, pp[:, 0], 0.5)
                         ]
         log(f"scored {tag} (threshold {thr:.2f})")
-    steps = pd.DataFrame(rows)
-    steps.to_csv(run_dir / "spatial_steps.csv", index=False)
+    return pd.DataFrame(rows)
+
+
+def write_tables(steps: pd.DataFrame, fires, run_dir, prefix: str = "spatial") -> pd.DataFrame:
+    """<prefix>_steps.csv, _runs.csv, _summary.csv, _per_test_fire.csv, the FSS useful-skill levels and plot.
+    prefix "spatial" keeps the original names (fss_useful.json, fss_scales.png)."""
+    import json
+    from pathlib import Path
+
+    run_dir = Path(run_dir)
+    pre = "" if prefix == "spatial" else f"{prefix}_"
+    steps.to_csv(run_dir / f"{prefix}_steps.csv", index=False)
 
     per_run = pd.DataFrame(
         [
@@ -183,12 +204,12 @@ def run(fires, run_dir, device=None, log=print) -> pd.DataFrame:
             for (sp, m, s), g in steps.groupby(["split", "model", "seed"])
         ]
     )
-    per_run.to_csv(run_dir / "spatial_runs.csv", index=False)
-    cols = [c for c in per_run.columns if c.startswith(("f1_", "precision_", "recall_", "fss_"))]
+    per_run.to_csv(run_dir / f"{prefix}_runs.csv", index=False)
+    cols = [c for c in per_run.columns if c.startswith(("iou_", "f1_", "precision_", "recall_", "fss_"))]
     table = per_run.groupby(["split", "model"])[cols].agg(["mean", "std"]).round(3)
-    table.to_csv(run_dir / "spatial_summary.csv")
-    useful = {sp: useful_fss(fires, sp) for sp in ("val", "test")}
-    (run_dir / "fss_useful.json").write_text(json.dumps(useful, indent=2))
+    table.to_csv(run_dir / f"{prefix}_summary.csv")
+    useful = {sp: useful_fss(fires, sp) for sp in ("val", "test") if any(f.split == sp for f in fires)}
+    (run_dir / f"{pre}fss_useful.json").write_text(json.dumps(useful, indent=2))
 
     per_fire = pd.DataFrame(
         [
@@ -197,16 +218,16 @@ def run(fires, run_dir, device=None, log=print) -> pd.DataFrame:
         ]
     )
     if len(per_fire):
-        keep = ["f1_k0", "f1_k1", "f1_k2", "fss_n3", "fss_n5", "fss_n9"]
-        per_fire.groupby(["fire", "model"])[keep].mean().round(3).to_csv(
-            run_dir / "spatial_per_test_fire.csv"
+        keep = ["iou_new", "f1_k0", "f1_k1", "f1_k2", "fss_n3", "fss_n5", "fss_n9"]
+        per_fire.groupby(["fire", "model"])[[c for c in keep if c in per_fire]].mean().round(3).to_csv(
+            run_dir / f"{prefix}_per_test_fire.csv"
         )
 
-    _plot_fss(per_run, run_dir, useful)
+    _plot_fss(per_run, run_dir, useful, f"{pre}fss_scales.png")
     return table
 
 
-def _plot_fss(per_run: pd.DataFrame, run_dir, useful: dict) -> None:
+def _plot_fss(per_run: pd.DataFrame, run_dir, useful: dict, name: str = "fss_scales.png") -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -219,11 +240,12 @@ def _plot_fss(per_run: pd.DataFrame, run_dir, useful: dict) -> None:
         for m, g in d.groupby("model"):
             vals = g[[f"fss_n{n}" for n in FSS_WINDOWS]]
             ax.errorbar(km, vals.mean(), yerr=vals.std().fillna(0), marker="o", capsize=3, label=m)
-        ax.axhline(useful[split], color="grey", ls="--", lw=0.8, label="useful skill")
+        if split in useful:
+            ax.axhline(useful[split], color="grey", ls="--", lw=0.8, label="useful skill")
         ax.set_title(f"{split}: Fractions Skill Score of newly burned area")
         ax.set_xlabel("neighbourhood width (km)")
     axes[0].set_ylabel("FSS (pooled over growing steps)")
     axes[1].legend(fontsize=8)
     fig.tight_layout()
-    fig.savefig(run_dir / "fss_scales.png", dpi=150)
+    fig.savefig(run_dir / name, dpi=150)
     plt.close(fig)
