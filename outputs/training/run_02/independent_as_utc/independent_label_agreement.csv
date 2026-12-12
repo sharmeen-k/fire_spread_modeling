@@ -1,0 +1,5 @@
+fire,steps,median_abs_hours,total_iou_median,new_tp,new_union,viirs_new,geomac_new,new_iou_pooled,geomac_over_viirs_new_area
+1584,7,1.24,0.74,59,252,124,187,0.234,1.508
+2143,4,1.62,0.395,179,2625,357,2447,0.068,6.854
+3922,7,1.09,0.806,1906,5204,2410,4700,0.366,1.95
+4299,27,1.05,0.789,1899,17783,3426,16256,0.107,4.745

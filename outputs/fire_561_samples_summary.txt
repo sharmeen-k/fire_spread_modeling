@@ -30,14 +30,14 @@ rh_min              15.8     41.6     62.5
 rain_sum               0 0.000623     4.65
 fm1_mean            7.94     17.9       60
 fm10_mean           10.2     17.5     50.9
-fm100_mean          11.4     16.6     19.6
+fm100_mean          11.4     16.1     17.9
 lfm_herb              30       30       30
 lfm_woody             60       60       60
-ros_mean               0    0.147       20
+ros_mean               0    0.148       20
 ros_x              -16.3        0      5.4
 ros_y              -11.7        0     2.96
 ros_blockmax           0    0.466     24.2
-fli_mean               0     4.54 2.44e+03
+fli_mean               0     4.54 2.45e+03
 hours_since_start      0       54      108
 step_hours            12       12       12
 local_hour          1.52     7.52     13.5

@@ -1,0 +1,7 @@
+{
+  "ros_factor": 0.2,
+  "spot_frac": 0.0,
+  "steps": 766,
+  "fires": 63,
+  "criterion": "pooled new-burn IoU on training steps"
+}

@@ -21,3 +21,7 @@ outputs/logs/
 Tonight_Milestone_Checklist.pdf
 Wildfire_Capstone_5-Week_Strategy.pdf
 .env
+
+*.pt
+*.pth
+*.ckpt

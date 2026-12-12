@@ -1,0 +1,4 @@
+variant,iou_new_pooled_mean,iou_new_pooled_std,f1_k0_mean,f1_k0_std,f1_k2_mean,f1_k2_std,fss_n15_mean,fss_n15_std
+HRRR winds (main),0.1347,0.0243,0.2246,0.0507,0.4038,0.0462,0.2918,0.0828
+WindNinja winds,0.1268,0.0512,0.2231,0.0782,0.3829,0.0964,0.2898,0.1262
+Per-fuel ROS factors,0.1327,0.0061,0.2174,0.0054,0.3658,0.0082,0.2826,0.0285

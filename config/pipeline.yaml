@@ -57,7 +57,7 @@ stations:
 
 fuel_moisture:
   spinup_days: 30.0          # weather (and Nelson) start this long before the first observation
-  fm100_source: nelson       # 100-h moisture for the spread model: nelson (hourly) or gridmet (daily)
+  fm100_source: gridmet       # 100-h moisture for the spread model: nelson (hourly) or gridmet (daily)
   classes: [1, 10, 100, 1000]
   afternoon_utc_hour: 21     # ~13:00 PST, the time of day gridMET/NFDRS values represent
   gridmet_urls:
@@ -120,3 +120,5 @@ publish:
   portal_url: null           # used with auth: oauth
   client_id: null            # OAuth app client ID, used with auth: oauth
   title_template: "Fire_{fire_id}_observed_VIIRS"
+independent:
+  time_offset_hours: 8   # GeoMAC times are Pacific (PST)

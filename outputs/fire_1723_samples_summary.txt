@@ -30,7 +30,7 @@ rh_min              6.12     15.6     40.5
 rain_sum               0        0        0
 fm1_mean            3.75     6.95     10.8
 fm10_mean           4.57     6.92       11
-fm100_mean          5.36     7.46     9.39
+fm100_mean           3.7     5.44     7.48
 lfm_herb              30       30       30
 lfm_woody             60       60       60
 ros_mean               0      6.1     31.4

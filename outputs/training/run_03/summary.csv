@@ -1,0 +1,19 @@
+,,iou,iou,iou_new,iou_new,iou_new_pooled,iou_new_pooled,area_ratio_median,area_ratio_median
+,,mean,std,mean,std,mean,std,mean,std
+split,model,,,,,,,,
+test,hybrid,0.946,0.004,0.071,0.037,0.127,0.051,1.074,0.903
+test,hybrid (val thr),0.944,0.007,0.075,0.034,0.127,0.051,1.499,0.801
+test,ml,0.945,0.007,0.067,0.019,0.112,0.044,1.034,1.06
+test,ml (val thr),0.946,0.004,0.066,0.013,0.106,0.031,1.127,0.806
+test,persistence,0.955,,0.0,,0.0,,0.0,
+test,physics only,0.897,,0.073,,0.087,,6.598,
+test,physics_features,0.95,0.002,0.053,0.019,0.074,0.029,0.439,0.427
+test,physics_features (val thr),0.947,0.003,0.06,0.017,0.078,0.026,1.276,0.502
+val,hybrid,0.884,0.02,0.168,0.017,0.182,0.017,1.335,0.527
+val,hybrid (val thr),0.88,0.028,0.164,0.014,0.183,0.017,1.48,0.779
+val,ml,0.867,0.022,0.096,0.024,0.171,0.051,1.127,1.084
+val,ml (val thr),0.871,0.018,0.097,0.02,0.176,0.047,1.03,0.651
+val,persistence,0.908,,0.0,,0.0,,0.0,
+val,physics only,0.737,,0.106,,0.083,,3.533,
+val,physics_features,0.881,0.017,0.159,0.048,0.177,0.017,1.569,0.723
+val,physics_features (val thr),0.871,0.017,0.16,0.042,0.179,0.017,1.847,0.736
